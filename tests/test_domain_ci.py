@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -347,3 +348,175 @@ def test_intake_template_passes_actionlint_when_available(tmp_path: Path) -> Non
         capture_output=True, text=True, check=False,
     )
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+GH_ISSUE_OR_PR = re.compile(r"(?<![\w/-])gh\s+(?:issue|pr)(?![\w-])")
+ANY_GH = re.compile(r"(?<![\w/-])gh(?![\w/-])")
+REPO_FLAG = re.compile(r"(?<![\w-])--repo(?![\w-])|(?<![\w/-])-R(?![\w/-])")
+
+
+def steps_without_repository(document: dict) -> list[str]:
+    """Name the run steps whose gh calls would find no repository.
+
+    A step is reported when it runs ``gh issue`` or ``gh pr`` inline, when it
+    receives ``GH_TOKEN`` in its own ``env`` (the command may hide gh calls,
+    as a generated script does), or when it inherits ``GH_TOKEN`` from the
+    job ``env`` while its command visibly invokes ``gh``. A step is spared
+    when the step or job ``env`` sets ``GH_REPO``, when the command carries
+    ``--repo`` or ``-R``, or when its ``working-directory`` lies inside a
+    checkout directory. A step that only inherits the job token and runs no
+    gh command, such as a package install, is not reported. Neither is a
+    script that calls gh with the job token, nor a second gh line in a block
+    where another command has --repo.
+    """
+    reported = []
+    for job in (document.get("jobs") or {}).values():
+        job_env = job.get("env") or {}
+        steps = job.get("steps") or []
+        checkouts = {
+            str((step.get("with") or {}).get("path"))
+            for step in steps
+            if str(step.get("uses") or "").startswith("actions/checkout@")
+            and (step.get("with") or {}).get("path")
+        }
+        for step in steps:
+            run = step.get("run")
+            if not run:
+                continue
+            run = str(run)
+            step_env = step.get("env") or {}
+            exposed = (
+                bool(GH_ISSUE_OR_PR.search(run))
+                or "GH_TOKEN" in step_env
+                or ("GH_TOKEN" in job_env and bool(ANY_GH.search(run)))
+            )
+            if not exposed:
+                continue
+            if "GH_REPO" in {**job_env, **step_env}:
+                continue
+            if REPO_FLAG.search(run):
+                continue
+            workdir = str(step.get("working-directory") or "")
+            if workdir and any(
+                workdir == root or workdir.startswith(root + "/") for root in checkouts
+            ):
+                continue
+            reported.append(step.get("name"))
+    return reported
+
+
+def test_templates_leave_no_gh_step_without_a_repository() -> None:
+    """Both callers set GH_REPO at job level, so no step is reported."""
+    for name in ("domain-retraction-watch.yml", "domain-intake.yml"):
+        document = read_workflow(REPO / "scripts" / "templates" / name)
+        assert steps_without_repository(document) == [], name
+        for job in document["jobs"].values():
+            assert job["env"]["GH_REPO"] == "${{ github.repository }}", name
+
+
+def inline_workflow(job_env: dict, steps: list[dict]) -> dict:
+    """Build one small inline workflow document for the helper's cases."""
+    return {"jobs": {"probe": {"runs-on": "ubuntu-latest", "env": job_env, "steps": steps}}}
+
+
+def checkout_step(path: str) -> dict:
+    """Build one checkout step that creates the named directory."""
+    return {"name": f"Check out {path}", "uses": "actions/checkout@v7", "with": {"path": path}}
+
+
+def test_steps_without_repository_reports_each_case() -> None:
+    """Each exposure and each protection gets one small inline workflow."""
+    cases = [
+        (
+            "gh issue inline without protection",
+            inline_workflow(
+                {},
+                [checkout_step("content"), {"name": "Read issues", "run": "gh issue list --state open"}],
+            ),
+            ["Read issues"],
+        ),
+        (
+            "gh pr inline without protection",
+            inline_workflow({}, [{"name": "List pull requests", "run": "gh pr list --state open"}]),
+            ["List pull requests"],
+        ),
+        (
+            "own-env GH_TOKEN running a generated script",
+            inline_workflow(
+                {}, [{"name": "Apply commands", "env": {"GH_TOKEN": "x"}, "run": "bash commands.sh"}]
+            ),
+            ["Apply commands"],
+        ),
+        (
+            "job-env GH_TOKEN with a visible gh command",
+            inline_workflow({"GH_TOKEN": "x"}, [{"name": "Call the API", "run": "gh api user"}]),
+            ["Call the API"],
+        ),
+        (
+            "job-env GH_TOKEN with no gh command in sight",
+            inline_workflow(
+                {"GH_TOKEN": "x"}, [{"name": "Install deps", "run": "python -m pip install pyyaml"}]
+            ),
+            [],
+        ),
+        (
+            "step env sets GH_REPO",
+            inline_workflow(
+                {},
+                [{"name": "Read issues", "env": {"GH_TOKEN": "x", "GH_REPO": "owner/repo"}, "run": "gh issue list"}],
+            ),
+            [],
+        ),
+        (
+            "job env sets GH_REPO",
+            inline_workflow(
+                {"GH_TOKEN": "x", "GH_REPO": "owner/repo"},
+                [{"name": "Read issues", "run": "gh issue list"}],
+            ),
+            [],
+        ),
+        (
+            "job env GH_REPO covers an indirect script step",
+            inline_workflow(
+                {"GH_REPO": "owner/repo"},
+                [{"name": "Apply commands", "env": {"GH_TOKEN": "x"}, "run": "bash commands.sh"}],
+            ),
+            [],
+        ),
+        (
+            "command carries --repo",
+            inline_workflow({}, [{"name": "Read issues", "run": "gh issue list --repo owner/repo"}]),
+            [],
+        ),
+        (
+            "command carries -R",
+            inline_workflow({}, [{"name": "Read issues", "run": "gh issue list -R owner/repo"}]),
+            [],
+        ),
+        (
+            "--report is not --repo",
+            inline_workflow(
+                {},
+                [{"name": "Publish report", "env": {"GH_TOKEN": "x"}, "run": "bash report.sh --report out.json"}],
+            ),
+            ["Publish report"],
+        ),
+        (
+            "working-directory inside a checkout",
+            inline_workflow(
+                {},
+                [checkout_step("content"), {"name": "Read issues", "working-directory": "content", "run": "gh issue list"}],
+            ),
+            [],
+        ),
+        (
+            "working-directory outside every checkout",
+            inline_workflow(
+                {},
+                [checkout_step("content"), {"name": "Read issues", "working-directory": "scripts", "run": "gh issue list"}],
+            ),
+            ["Read issues"],
+        ),
+    ]
+    for label, document, expected in cases:
+        assert steps_without_repository(document) == expected, label

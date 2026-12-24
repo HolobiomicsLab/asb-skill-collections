@@ -358,3 +358,115 @@ def test_workflow_yaml_parses_and_names_script():
     assert "check_retractions.py" in run_text
     assert "gh issue list" in run_text
     assert "<TOOLING_SHA>" in path.read_text(encoding="utf-8")
+
+
+def crossref_fixture() -> dict:
+    """Load the trimmed public Crossref record of a retracted article."""
+    path = Path(__file__).parent / "fixtures" / "crossref" / "retracted-article.json"
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def test_updated_by_retraction_is_detected_from_the_public_record():
+    """Crossref records the retraction in updated-by on the article record."""
+    message = crossref_fixture()["message"]
+    hits = retractions.retraction_records(
+        message, "10.1016/s0140-6736(97)11096-0", "Ileal-lymphoid-nodular hyperplasia"
+    )
+    assert len(hits) == 1
+    assert hits[0] == {
+        "doi": "10.1016/s0140-6736(97)11096-0",
+        "title": "Ileal-lymphoid-nodular hyperplasia",
+        "retraction_doi": "10.1016/s0140-6736(10)60175-4",
+        "retraction_date": "2010-02-06",
+        "source": "updated-by",
+    }
+
+
+def test_scan_detects_the_fixture_retraction_end_to_end(tmp_path: Path):
+    payload = crossref_fixture()
+    report = run_scan(
+        tmp_path,
+        lambda _: payload,
+        [paper("10.1016/s0140-6736(97)11096-0", "Ileal-lymphoid-nodular hyperplasia")],
+    )
+    collection = report["collections"][0]
+    assert collection["errors"] == []
+    assert len(collection["retracted"]) == 1
+    assert collection["retracted"][0]["source"] == "updated-by"
+    assert collection["retracted"][0]["retraction_doi"] == "10.1016/s0140-6736(10)60175-4"
+    assert report["exit_code"] == 1
+
+
+def test_same_notice_doi_from_two_sources_gives_one_hit():
+    message = {
+        "update-to": [
+            {
+                "type": "retraction",
+                "DOI": "10.1/notice",
+                "updated": {"date-parts": [[2026, 10, 30]]},
+            }
+        ],
+        "updated-by": [
+            {
+                "type": "retraction",
+                "DOI": "10.1/notice",
+                "updated": {"date-parts": [[2026, 11, 1]]},
+            }
+        ],
+    }
+    hits = retractions.retraction_records(message, "10.1/paper", "Paper")
+    assert len(hits) == 1
+    assert hits[0]["source"] == "update-to"
+    assert hits[0]["retraction_date"] == "2026-10-30"
+
+
+def test_updated_by_type_match_is_case_insensitive():
+    message = {
+        "updated-by": [
+            {
+                "type": "Retraction",
+                "DOI": "10.1/notice",
+                "updated": {"date-parts": [[2026, 5, 4]]},
+            }
+        ]
+    }
+    hits = retractions.retraction_records(message, "10.1/paper", "Paper")
+    assert len(hits) == 1
+    assert hits[0]["retraction_date"] == "2026-05-04"
+    assert hits[0]["source"] == "updated-by"
+
+
+def test_relation_and_updated_by_merge_across_doi_case_and_keep_the_date():
+    message = {"relation": {"is-retracted-by": [{"id-type": "doi", "id": "10.1/NOTICE"}]}, "updated-by": [{"type": "retraction", "DOI": "10.1/notice", "updated": {"date-parts": [[2026, 5, 4]]}}]}
+    hits = retractions.retraction_records(message, "10.1/paper", "Paper")
+    assert len(hits) == 1
+    assert hits[0]["retraction_date"] == "2026-05-04"
+
+
+def test_distinct_or_unnamed_notices_are_kept_and_other_types_are_not():
+    message = {"updated-by": [{"type": "retraction", "DOI": "10.1/a"}, {"type": "retraction", "DOI": "10.1/b"}, {"type": "retraction"}, {"type": "partial_retraction", "DOI": "10.1/c"}]}
+    hits = retractions.retraction_records(message, "10.1/paper", "Paper")
+    assert [hit["retraction_doi"] for hit in hits] == ["10.1/a", "10.1/b", None]
+
+
+def test_render_issue_counts_papers_not_notices():
+    hits = [
+        {
+            "doi": "10.1/paper",
+            "title": "Paper",
+            "retraction_doi": "10.1/notice-a",
+            "retraction_date": "2026-01-01",
+        },
+        {
+            "doi": "10.1/paper",
+            "title": "Paper",
+            "retraction_doi": "10.1/notice-b",
+            "retraction_date": "2026-02-02",
+        },
+    ]
+    title, body = retractions.render_issue("metabolomics", "v3", hits)
+    assert title == "[retraction-watch] 1 retracted paper(s) in metabolomics/v3"
+    lines = body.splitlines()
+    assert lines[1] == "Crossref reports 1 retracted paper(s) in `metabolomics/v3`."
+    rows = [line for line in lines if line.startswith("| `")]
+    assert len(rows) == 2

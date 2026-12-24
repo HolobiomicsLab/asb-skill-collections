@@ -35,6 +35,16 @@ empty receipt path skips receipt re-verification. The registry does not yet
 record receipt directories or the tooling commit per release, so the lead must
 select and review these pins before rendering.
 
+Warning: a render without `--receipts` empties the receipt pin
+(`receipts_path`) in the rendered `gates.yml`, because `collections.yaml`
+records none, while all ten domain repositories carry one in their installed
+`gates.yml`. A render also rewrites `gates.yml` and `plugin-validate.yml` — for
+metabolomics it would put v2 back in the matrix and erase a hand-written
+comment. To refresh a repository that already has these files, pass a new
+temporary folder to `--out` and copy only `retraction-watch.yml` and
+`intake.yml` from it. The rendered `gates.yml` is for a first installation,
+or for a render with a reviewed `--receipts` file.
+
 The caller references `domain-gates.yml@<full-tooling-commit-sha>`. Bump that
 SHA deliberately after reviewing the new tooling, then update the release's
 recorded tooling commit in `collections.yaml` when that record is added. The
@@ -75,6 +85,21 @@ reviewed pinned commit. Copy `scripts/templates/domain-retraction-watch.yml` to
 `<TOOLING_SHA>` with that full commit. Set the `CROSSREF_MAILTO` repository
 variable to the maintainer contact for Crossref requests. The monitor does not
 modify corpus rows or skills.
+
+The job sets `GH_REPO` to the domain repository at job level, so every `gh`
+call — reading the open issues and the generated `retraction-commands.sh` —
+targets that repository's issues. Without it those calls run at the workspace
+root, which is not a git repository, and fail before any paper is checked. The
+monitor asks Crossref for the record of each corpus DOI and reports entries of
+type `retraction` in `updated-by`, where an article's own record names its
+retraction notice, and in `relation` `is-retracted-by`; it also reads
+`update-to`, which Crossref sets on the notice itself. One notice named by
+several fields gives one hit. Other notice types (withdrawal, removal, partial
+retraction, expression of concern) are not reported. A DOI registered outside
+Crossref (for example with DataCite) answers 404 and counts as an error: the
+run is then incomplete, and no issue is opened even if a retraction was found;
+the uploaded report lists both. The repository needs a label named
+`retraction-watch`; without it the issue cannot be opened.
 
 The normal generator renders this file with the other three callers. A hit opens
 or comments on a labelled issue;

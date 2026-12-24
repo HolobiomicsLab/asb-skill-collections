@@ -43,6 +43,7 @@ jobs:
       ISSUE_NUMBER: ${{ github.event.issue.number }}
       DOMAIN: <DOMAIN>
       GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
       CROSSREF_MAILTO: ${{ vars.CROSSREF_MAILTO }}
       ASB_WATCH_EMAIL: ${{ vars.ASB_WATCH_EMAIL }}
       ASB_INTAKE_BOT_NAME: ${{ vars.ASB_INTAKE_BOT_NAME }}

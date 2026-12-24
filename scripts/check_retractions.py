@@ -118,7 +118,13 @@ def format_date(entry: dict) -> str | None:
 
 
 def retraction_records(message: dict, doi: str, title: str) -> list[dict]:
-    """Extract both Crossref retraction relation representations."""
+    """Extract the Crossref retraction notices from every recorded field.
+
+    Crossref records a retraction on the article's own record in
+    ``updated-by``; ``update-to`` sits on the notice and ``relation``
+    carries the link. The same notice DOI reported by two fields gives one
+    hit, keeping the first source in the order above.
+    """
     hits = []
     for entry in message.get("update-to") or []:
         if str(entry.get("type") or "").lower() != "retraction":
@@ -147,7 +153,30 @@ def retraction_records(message: dict, doi: str, title: str) -> list[dict]:
                 "source": "relation.is-retracted-by",
             }
         )
-    return hits
+    for entry in message.get("updated-by") or []:
+        if str(entry.get("type") or "").lower() != "retraction":
+            continue
+        hits.append(
+            {
+                "doi": doi,
+                "title": title,
+                "retraction_doi": entry.get("DOI") or entry.get("doi"),
+                "retraction_date": format_date(entry),
+                "source": "updated-by",
+            }
+        )
+    unique = []
+    by_notice = {}
+    for hit in hits:
+        notice = str(hit["retraction_doi"] or "").strip().lower()
+        kept = by_notice.get(notice) if notice else None
+        if kept is not None:
+            kept["retraction_date"] = kept["retraction_date"] or hit["retraction_date"]
+            continue
+        if notice:
+            by_notice[notice] = hit
+        unique.append(hit)
+    return unique
 
 
 def check_collections(
@@ -216,11 +245,12 @@ def render_issue(
     collection: str, version: str, retracted: list[dict]
 ) -> tuple[str, str]:
     """Render a stable, human-reviewable issue without editing any content."""
+    papers = len({hit["doi"].lower() for hit in retracted})
     key = f"{collection}/{version}"
-    title = f"[retraction-watch] {len(retracted)} retracted paper(s) in {key}"
+    title = f"[retraction-watch] {papers} retracted paper(s) in {key}"
     lines = [
         ISSUE_MARKER.format(collection=collection, version=version),
-        f"Crossref reports {len(retracted)} retracted paper(s) in `{key}`.",
+        f"Crossref reports {papers} retracted paper(s) in `{key}`.",
         "",
         "| Source DOI | Retraction DOI | Date | Title |",
         "|---|---|---|---|",

@@ -14,6 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       CROSSREF_MAILTO: ${{ vars.CROSSREF_MAILTO }}
+      GH_REPO: ${{ github.repository }}
     steps:
       - name: Check out domain content
         uses: actions/checkout@v7
