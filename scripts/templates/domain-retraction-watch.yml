@@ -46,15 +46,19 @@ jobs:
           code=$?
           set -e
           echo "exit_code=$code" >> "$GITHUB_OUTPUT"
+          if { [ "$code" -eq 1 ] || [ "$code" -eq 3 ]; } && ! grep -q '^gh issue ' retraction-commands.sh; then
+            echo "The check ended with code $code and printed no issue command: it did not finish; read the log."
+            exit 4
+          fi
           if [ "$code" -eq 2 ]; then
-            echo "Crossref errors prevent a complete answer; inspect the report."
+            echo "Some papers could not be checked; inspect the report."
             exit 2
           fi
-          if [ "$code" -gt 2 ]; then
+          if [ "$code" -gt 3 ]; then
             exit "$code"
           fi
       - name: Create or comment on the recommended issue
-        if: steps.monitor.outputs.exit_code == '1'
+        if: steps.monitor.outputs.exit_code == '1' || steps.monitor.outputs.exit_code == '3'
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash retraction-commands.sh
@@ -65,3 +69,8 @@ jobs:
           name: retraction-report
           path: retraction-report.json
           if-no-files-found: ignore
+      - name: Fail when a retraction was found in an incomplete run
+        if: steps.monitor.outputs.exit_code == '3'
+        run: |
+          echo "A retraction was found and its issue step ran, but the answer is incomplete; inspect the report."
+          exit 3

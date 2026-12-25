@@ -90,21 +90,39 @@ The job sets `GH_REPO` to the domain repository at job level, so every `gh`
 call — reading the open issues and the generated `retraction-commands.sh` —
 targets that repository's issues. Without it those calls run at the workspace
 root, which is not a git repository, and fail before any paper is checked. The
-monitor asks Crossref for the record of each corpus DOI and reports entries of
+monitor asks Crossref for the record of each corpus DOI, except those whose
+prefix belongs to another agency (`not_covered` below), and reports entries of
 type `retraction` in `updated-by`, where an article's own record names its
 retraction notice, and in `relation` `is-retracted-by`; it also reads
 `update-to`, which Crossref sets on the notice itself. One notice named by
 several fields gives one hit. Other notice types (withdrawal, removal, partial
-retraction, expression of concern) are not reported. A DOI registered outside
-Crossref (for example with DataCite) answers 404 and counts as an error: the
-run is then incomplete, and no issue is opened even if a retraction was found;
-the uploaded report lists both. The repository needs a label named
-`retraction-watch`; without it the issue cannot be opened.
+retraction, expression of concern) are not reported. The classes below say what
+happens to a DOI that Crossref does not answer. The repository needs a label
+named `retraction-watch`; without it the issue cannot be opened.
 
 The normal generator renders this file with the other three callers. A hit opens
 or comments on a labelled issue;
-it requires a reviewed release action, never a silent removal. Registry errors
-make the run incomplete and fail the job rather than reporting a clean sweep.
+it requires a reviewed release action, never a silent removal.
+
+Each corpus row with the status `included` or `accepted` ends in one class of
+the report; a retracted paper is listed under both `checked` and `retracted`. A
+run is complete when `malformed` and `errors` are empty. A complete run can
+still hold `skipped` and `not_covered` rows: those papers were not checked.
+
+| Class | What it means | What to do |
+|---|---|---|
+| `checked` | Crossref answered for this DOI. | Nothing. |
+| `retracted` | Crossref names a retraction notice. | Read the notice and prepare a reviewed release action. |
+| `skipped` | The corpus row holds no DOI. | Look the paper up by hand if it matters to you. |
+| `not_covered` | The prefix of the DOI belongs to another agency (arXiv, Zenodo and figshare use DataCite). This check does not ask that agency: it says nothing about a retraction, nor whether the DOI exists. | Look at the paper's own page. |
+| `malformed` | The DOI as written in the ASB corpus carries extra text or lacks a part; `reason` says which. This is an error in the ASB record, not in the paper. | Correct the DOI in the next corpus version. The watch reads every version kept in the repository: a released version that keeps the old text still makes the run incomplete, so look at `version` in the report first. |
+| `errors` | Crossref did not find the DOI (status 404) and this check sees no reason in its form, or Crossref gave no usable answer. | For a 404, verify the DOI and the agency that registered it; otherwise run the watch again. |
+
+The script exits 0 for a complete run without a retraction, 1 for a complete run
+with one, 2 for an incomplete run without one and 3 for an incomplete run with
+one. The issue is opened or updated for 1 and 3. The job fails for 2 and 3. It
+also fails when the check stops before it finishes; no `retraction-report` file
+is attached then: read the job log and run the watch again.
 
 
 ## Issue intake
