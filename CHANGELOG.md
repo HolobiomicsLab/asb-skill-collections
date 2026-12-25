@@ -34,6 +34,9 @@ This repository records two release surfaces, each noted per release:
   index, the catalogue and the marketplace pins follow them.
 
 ### Added
+- `asb-mcp` can propose published methods for a whole task and give the text of their articles, with the tools
+  `find_methods` and `read_method`. Both need an index of methods, named by `ASB_METHODS_INDEX`. None is published yet:
+  `docs/methods-index.md` says how to build one. Without it the server is unchanged.
 - `asbb install --runtime opencode` and `--runtime vibe`: the managed install for OpenCode
   (`$XDG_CONFIG_HOME/opencode/skills`, where only the routers are registered) and for Mistral Vibe
   (`$VIBE_HOME/skills`). After an OpenCode install the command prints the `external_directory` permission

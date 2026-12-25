@@ -30,7 +30,8 @@ jobs:
         run: |
           pip install --upgrade pip
           # numpy backs scripts/skill_map.py; without it that suite silently skips.
-          pip install pyyaml jsonschema requests pytest numpy rdflib
+          # mcp runs the tests of the MCP server; without it they silently skip.
+          pip install pyyaml jsonschema requests pytest numpy rdflib "mcp>=1.2,<2"
           pip install linkml linkml-runtime || echo "WARNING: linkml install failed"
           pip install rocrate || echo "WARNING: rocrate install failed"
           # Gate 9 installs its pinned verifier in the domain repository pipeline.

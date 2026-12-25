@@ -24,6 +24,11 @@ Claude Desktop / Code config (mcpServers):
 
 Requires the `mcp` extra, which pins `mcp>=1.2,<2`: mcp 2.x renamed `FastMCP`.
 
+With an index of methods, the server also proposes published methods for a whole
+task and gives the text of their articles (tools `find_methods` and `read_method`):
+    ASB_METHODS_INDEX=/path/to/methods.sqlite
+No index is published yet. docs/methods-index.md says how to build one.
+
 Local load counting is **off unless `ASB_SKILLS_USAGE_PATH` is set**, and even
 then it is purely local: it appends nothing to the network, records no user,
 session or host identifier, and never stores a query string. See
@@ -34,8 +39,10 @@ from __future__ import annotations
 
 import json
 import os
+import sqlite3
 import sys
 from datetime import datetime, timezone
+from functools import lru_cache
 from pathlib import Path
 
 try:
@@ -55,8 +62,25 @@ except ModuleNotFoundError as exc:  # exercised by tests/test_mcp_import.py
     raise SystemExit(1)
 
 from . import asb_skill_index as idx
+from . import methods_index
 
-mcp = FastMCP("asb-skills")
+#: The file written by `methods_index.build`. Without it the server has neither the tools that read it nor their instructions.
+METHODS_INDEX_ENV = "ASB_METHODS_INDEX"
+
+#: Rules of conduct belong here: an agent reads them before its task, and hardly follows them in the reply of a tool.
+METHODS_RULE = (
+    "These tools give the methods of published articles. Take the steps, thresholds and formulas of a method from them, never from memory. "
+    "When two or three searches do not give the method that the task calls for, say so and give no value, even if you believe that you remember it."
+)
+
+
+def methods_file() -> Path | None:
+    """The index of methods, or None when the variable is not set or names no file that can be reached."""
+    path = os.path.expanduser((os.environ.get(METHODS_INDEX_ENV) or "").strip())
+    return Path(path) if os.path.isfile(path) else None
+
+
+mcp = FastMCP("asb-skills", instructions=METHODS_RULE if methods_file() else None)
 
 
 # --------------------------------------------------------------------------- #
@@ -204,6 +228,62 @@ def get_workflow(slug: str, collection: str) -> str:
         return f"NOT FOUND: workflow {slug!r} in {collection!r}"
     record_skill_load(slug, "get_workflow")
     return text
+
+
+@lru_cache(maxsize=1)
+def _methods(path: Path, *identity) -> methods_index.Methods:
+    """The open index. Its identity on disk is part of the key, so that a new file at the same path is opened."""
+    return methods_index.Methods(path)
+
+
+def _ask_methods(use) -> dict:
+    """Answer from the index, or say that its file is missing, damaged or built for another version."""
+    path = methods_file()
+    try:
+        if path:
+            on_disk = path.stat()
+            return use(_methods(path, on_disk.st_ino, on_disk.st_mtime_ns, on_disk.st_size))
+    except (OSError, sqlite3.DatabaseError):
+        pass
+    return {"found": False, "note": f"No readable index of methods: set {METHODS_INDEX_ENV} to its file, built for this version, or use search_skills."}
+
+
+def find_methods(need: str) -> dict:
+    """Propose the published methods that fit a need, ten at most, best first. Then read the one you choose with read_method.
+
+    Write `need` in English: in at most sixty words, the technical terms that the title, the abstract and the methods section
+    of a suitable article would use for the kind of data, the task, the operations and the output, then the whole task as you
+    have it, with its data and its constraints, not a summary. The name of a method is not needed. Each proposal gives its
+    article (`doi`, `title`, `license`), whether its `text` can be read here, and its `abstract` or, when there is none here,
+    `use_when`, a situation that its best `card` is written for. Compare them and choose the one that fits the need, often not
+    the first. There is always a list, even for a need outside the `domains` covered: follow `note` when none of the
+    methods is the one that the need calls for."""
+    def use(index):
+        methods = index.find(need)
+        answer = {"found": True, "note": methods_index.NONE_FITS, "methods": methods} if methods else {"found": False, "note": "No method found: describe the need in English, with words of three letters or more."}
+        return answer | {"domains": index.domains}
+
+    return _ask_methods(use)
+
+
+def read_method(doi: str, need: str = "", part: int = 1) -> dict:
+    """Read the article of a method proposed by find_methods, word for word, before applying the method.
+
+    Always give `need`, the whole task as for find_methods: a long article comes in parts, and the passages closest to `need`
+    are in the first one. Read `note` before the rest: it asks to check that the article fits, says whether there is another
+    `part`, and how far to trust what is given. `text` leaves out the list of references, and a table or a figure that it cites
+    may be missing: open the published article for it. When the text cannot be repeated here, `text` is null, and `page` holds
+    its method rewritten in the order in which it is applied, or, without such a page, `cards` holds the ASB skills of this
+    article. Its `abstract` comes with them when it is open. A free copy, when `note` says that one exists, is better than both.
+    Cite the DOI."""
+    return _ask_methods(lambda index: index.read(doi, need, part))
+
+
+if methods_file():
+    mcp.tool()(find_methods)
+    mcp.tool()(read_method)
+elif (os.environ.get(METHODS_INDEX_ENV) or "").strip():
+    print(f"asb-mcp: {METHODS_INDEX_ENV} names no file that can be read, so find_methods and read_method are off.", file=sys.stderr)
 
 
 def main() -> None:
