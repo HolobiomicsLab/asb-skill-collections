@@ -20,7 +20,8 @@ SIZE = 46_000      # bytes of text given at once: some agent shells cut a tool's
 LONGEST = SIZE // 2  # bytes of one passage or one card: a longer one would leave no room for others
 ABSTRACT = 4_000   # bytes of an abstract in a list, so that ten of them fit in one reply
 CANDIDATES = 10    # methods proposed for a need
-NAMED = 10         # authors named in a reply; the file has them all
+NAMED = 10         # authors named in a reply, in CREDIT bytes at most with the journal; the file has them all
+CREDIT = 600
 FUSED = 60         # usual constant when two rankings become one
 ASKED = 200        # distinct words of a need that are searched, the first ones; the time grows with their number
 K1, B = 1.5, 0.75  # BM25 constants inside one article; FTS5 applies its own elsewhere
@@ -34,7 +35,7 @@ NONE_FITS = (
     "If none of these is the method that the task calls for, search once or twice with other terms. If there is still none, "
     "say so and give no value: one computed from memory or with another method is worse than none."
 )
-EXTRACTED = "The text was extracted automatically and cut into passages, without its figures: it can contain errors."
+EXTRACTED = "The text was extracted automatically and cut into passages, without its figures: it can contain errors, and a formula can be missing."
 OPEN = re.compile(r"CC0-1\.0|CC-BY-\d\.\d")  # licenses under which this file repeats the text of an article
 QUOTES = re.compile(r"^## Evidence", re.MULTILINE)  # section of a skill card that quotes its article
 
@@ -66,6 +67,11 @@ def words(text: str) -> list[str]:
         out += [w[:6] for w in parts if len(w) > 2]
         out += [(a + b)[:6] for a, b in zip(parts, parts[1:]) if min(len(a), len(b)) < 3 and not (a + b).isdigit()]
     return out
+
+
+def loose(text: str) -> str:
+    """The words of a text as the search needs them, in alphabetical order, so that the file does not hold the sentence itself."""
+    return " ".join(sorted(words(text)))
 
 
 def first_words(need: str) -> list[str]:
@@ -115,7 +121,11 @@ def _checked(article: dict) -> tuple[dict, list[tuple[str, str]]]:
     passages = [(heading, text) for heading, text in article.get("passages") or () if text.strip()]
     if (passages or abstract) and not OPEN.fullmatch(license or ""):
         raise ValueError(f"text without an open license: {doi} has {license!r}, not CC0-1.0 or CC-BY-4.0")
-    if (passages or abstract) and not article.get("authors"):
+    authors = article.get("authors") or []
+    authors = [None] if isinstance(authors, str) else list(authors)
+    if not all(isinstance(n, str) and n.strip() and ";" not in n for n in authors):
+        raise ValueError(f"authors that are not a list of names without a semicolon: {doi}")
+    if (passages or abstract) and not authors:
         raise ValueError(f"text without its authors: {doi}")
     if any(weight(text) > LONGEST for _, text in passages):
         raise ValueError(f"a passage of more than {LONGEST} bytes: {doi}")
@@ -123,7 +133,7 @@ def _checked(article: dict) -> tuple[dict, list[tuple[str, str]]]:
         raise ValueError(f"a page and the text itself: {doi}")
     if page and weight(page) + weight(abstract) > SIZE:
         raise ValueError(f"a page longer than one reply: {doi}")
-    kept = {"doi": doi, "title": article["title"], "license": license, "authors": "; ".join(article.get("authors") or ()) or None, "abstract": abstract, "page": page}
+    kept = {"doi": doi, "title": article["title"], "license": license, "authors": "; ".join(authors) or None, "abstract": abstract, "page": page}
     return kept | {k: article.get(k) for k in ("journal", "year", "free", "whole")}, passages
 
 
@@ -141,7 +151,7 @@ def _fill(part: Path, cards: Iterable[dict], articles: Iterable[dict]) -> dict[s
                 unread.add(kept["doi"])
             for heading, text in passages:
                 passage = db.execute("insert into passage (article, heading, text) values (?, ?, ?)", (row, heading, text)).lastrowid
-                db.execute("insert into passage_words (rowid, words) values (?, ?)", (passage, " ".join(words(text))))
+                db.execute("insert into passage_words (rowid, words) values (?, ?)", (passage, loose(text)))
             counts.update(articles=1, passages=len(passages))
         for c in cards:
             name, dois = f"{c['collection']}/{c['slug']}", [bare(d) for d in c["dois"]]
@@ -154,8 +164,8 @@ def _fill(part: Path, cards: Iterable[dict], articles: Iterable[dict]) -> dict[s
                 raise ValueError(f"a card with the quotes of its article, or of more than {LONGEST} bytes: {name}")
             row = db.execute("insert into card (collection, slug, description, text) values (?, ?, ?, ?)", (c["collection"], c["slug"], c["description"], c["text"] if shown else None)).lastrowid
             db.executemany("insert into holds values (?, ?)", [(row, known[d]) for d in dois])
-            db.execute("insert into head_words (rowid, words) values (?, ?)", (row, " ".join(words(c["head"]))))
-            db.execute("insert into page_words (rowid, words) values (?, ?)", (row, " ".join(words(c["page"]))))
+            db.execute("insert into head_words (rowid, words) values (?, ?)", (row, loose(c["head"])))
+            db.execute("insert into page_words (rowid, words) values (?, ?)", (row, loose(c["page"])))
             counts["cards"] += 1
         db.commit()
     finally:
@@ -228,7 +238,7 @@ def source(authors: str | None, journal: str | None, year: int | None) -> str | 
     """Who wrote an article, where and when, as far as it is known."""
     names = (authors or "").split("; ")
     who = ", ".join(names[:NAMED]) + " et al" * (len(names) > NAMED)
-    return ". ".join(x for x in (who, ", ".join(str(x) for x in (journal, year) if x)) if x) or None
+    return shortened(". ".join(x for x in (who, ", ".join(str(x) for x in (journal, year) if x)) if x), CREDIT) or None
 
 
 def joined(passages: list[str], kept: list[int]) -> str:
@@ -245,8 +255,9 @@ class Methods:
 
     def __init__(self, path: str | Path):
         self.db = sqlite3.connect(f"{Path(path).resolve().as_uri()}?mode=ro", uri=True, check_same_thread=False)
-        if self.db.execute("pragma user_version").fetchone() != (VERSION,):
-            raise sqlite3.DatabaseError("an index built for another version")
+        found, = self.db.execute("pragma user_version").fetchone()
+        if found != VERSION:
+            raise sqlite3.DatabaseError(f"the file has version {found} and this server reads version {VERSION}")
         self.needs: dict[int, str] = {}  # article -> the need of its part 1: agents reword it from one part to the next
         self.domains = [d for d, in self.db.execute("select distinct collection from card order by collection")]
         self.owner = dict(self.db.execute("select id, article from passage"))
@@ -326,7 +337,7 @@ class Methods:
         out = {"found": True} | self._credit(article)
         if article in self.with_text:
             return out | self._text(article, title, need, part, size)
-        note = [FIT, "The text of this article cannot be repeated here."]
+        note = [FIT, "The text of this article is not in this index."]
         if free:
             note.append(f"A free copy is on record: read it if you can, at https://doi.org/{doi} or by its title. It says more than what is given here.")
         if not abstract:

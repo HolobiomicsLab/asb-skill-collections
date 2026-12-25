@@ -73,8 +73,35 @@ def test_every_text_comes_with_what_its_license_asks_to_say(index):
     """Whole, in part, or in the list: its authors, its address, its license, and that it was cut."""
     for got in (index.read("10.1/open"), index.read("10.1/open", "correlation", size=150), index.find("missing peaks")[0]):
         assert (got["doi"], got["license_url"], got["source"]) == ("10.1/open", "https://creativecommons.org/licenses/by/4.0/", "Ada Example, Alan Sample. Journal of Examples, 2026")
-        assert mi.EXTRACTED in got.get("note", mi.EXTRACTED)
-    assert mi.EXTRACTED not in index.read("10.1/closed")["note"]
+        assert "note" not in got or "extracted automatically and cut into passages, without its figures" in got["note"]
+    assert "extracted" not in index.read("10.1/closed")["note"]
+
+
+def test_an_abstract_given_alone_comes_with_its_credit_too(tmp_path):
+    mi.build(tmp_path / "x.sqlite", [CARDS[1]], [ARTICLES[1] | {"abstract": "We join contigs.", "license": "CC-BY-3.0"}])
+    got = mi.Methods(tmp_path / "x.sqlite").read("10.1/closed")
+    assert (got["abstract"], got["license"], got["license_url"]) == ("We join contigs.", "CC-BY-3.0", "https://creativecommons.org/licenses/by/3.0/")
+    assert got["source"].startswith("Ada Example")
+
+
+def test_the_file_does_not_hold_the_sentences_that_it_only_searches(tmp_path):
+    """A card can quote its article: its words serve the search, their order is not kept."""
+    page = "zebra walks over yellow bridges while apples fall"
+    mi.build(tmp_path / "x.sqlite", [CARDS[1] | {"page": page}], [ARTICLES[1]])
+    db = sqlite3.connect(tmp_path / "x.sqlite")
+    db.execute("create virtual table temp.v using fts5vocab('main', 'page_words', 'instance')")
+    kept = [w for w, in db.execute("select term from temp.v order by offset")]
+    assert kept == sorted(mi.words(page)) != mi.words(page)
+
+
+@pytest.mark.parametrize("version", [mi.VERSION - 1, mi.VERSION + 1])
+def test_an_index_of_another_version_is_refused_with_both_numbers(tmp_path, version):
+    mi.build(tmp_path / "x.sqlite", CARDS, ARTICLES)
+    db = sqlite3.connect(tmp_path / "x.sqlite")
+    db.execute(f"pragma user_version = {version}")
+    db.commit()
+    with pytest.raises(sqlite3.DatabaseError, match=f"version {version} and this server reads version {mi.VERSION}"):
+        mi.Methods(tmp_path / "x.sqlite")
 
 
 @pytest.mark.parametrize("license, address", [("CC0-1.0", "https://creativecommons.org/publicdomain/zero/1.0/"), ("CC-BY-2.0", "https://creativecommons.org/licenses/by/2.0/"), ("CC-BY-NC-ND-4.0", "https://creativecommons.org/licenses/by-nc-nd/4.0/"), ("other-oa", None), (None, None)])
@@ -88,6 +115,8 @@ def test_a_long_list_of_authors_is_cut_in_a_reply_and_whole_in_the_file(tmp_path
     index = mi.Methods(tmp_path / "x.sqlite")
     assert index.read("10.1/open")["source"] == ", ".join(names[:10]) + " et al. 2026"
     assert index.db.execute("select authors from article").fetchone() == ("; ".join(names),)
+    assert mi.source("; ".join(names[:10]), None, None) == ", ".join(names[:10])
+    assert mi.weight(mi.source("; ".join("N" * 200 for _ in range(12)), "J" * 300, 2020)) <= mi.CREDIT
     assert [mi.source(*x) for x in ((None, None, None), (None, "Cell", 2020), ("A; B", None, None))] == [None, "Cell, 2020", "A, B"]
 
 
@@ -351,6 +380,7 @@ def test_the_index_is_never_written_over_or_changed_by_a_reader(index, tmp_path)
 @pytest.mark.parametrize("cards, articles, said", [([CARDS[0] | {"dois": []}], ARTICLES, "fill-peaks"), (CARDS, [ARTICLES[0] | {"license": None}], "10.1/open"), (CARDS, [ARTICLES[1] | {"abstract": "We join."}], "10.1/closed"), ([CARDS[1] | {"text": None}], ARTICLES, "join-contigs"), (CARDS, [ARTICLES[0] | {"page": "## 1. Fill"}], "10.1/open"),
     (CARDS, [ARTICLES[0] | {"license": "CC-BY-NC-ND-4.0"}], "10.1/open"), (CARDS, [ARTICLES[0] | {"license": "All rights reserved"}], "10.1/open"), (CARDS, [ARTICLES[1] | {"page": "Join. " * 9_000}], "10.1/closed"), (CARDS, ARTICLES[:1], "join-contigs"),
     (CARDS, [ARTICLES[0] | {"authors": []}], "without its authors: 10.1/open"), (CARDS, [ARTICLES[1] | {"abstract": "We join.", "license": "CC-BY-4.0", "authors": None}], "without its authors: 10.1/closed"),
+    *[(CARDS, [ARTICLES[0] | {"authors": a}], "10.1/open") for a in ("Ada Example", [""], [" "], [None], ["A; B"])],
     (CARDS, [ARTICLES[0] | {"license": "CC0"}], "10.1/open has 'CC0', not CC0-1.0"), (CARDS, [*ARTICLES, ARTICLES[0] | {"doi": "https://doi.org/10.1/OPEN"}], "twice: 10.1/open"),
     (CARDS, [ARTICLES[0] | {"passages": [("Methods", "word " * 5_000)]}], "10.1/open"), ([CARDS[1] | {"text": "Join two contigs. " * 2_000}], ARTICLES, "join-contigs"),
     ([CARDS[1] | {"text": "## When to use\n\nJoin.\n\n## Evidence\n\n- We join contigs."}], ARTICLES, "join-contigs")])
@@ -400,6 +430,11 @@ def started(server, monkeypatch, path):
     return importlib.reload(server)
 
 
+def mi_built(path):
+    mi.build(path, CARDS, ARTICLES)
+    return path
+
+
 def tools(server):
     return {t.name for t in asyncio.run(server.mcp.list_tools())}
 
@@ -408,7 +443,10 @@ def test_without_an_index_the_server_is_as_before(server, monkeypatch, tmp_path,
     before = {"list_collections", "search_skills", "search_workflows", "search_tools", "get_skill", "get_workflow"}
     closed = tmp_path / "closed"
     closed.mkdir(mode=0)
-    for value, warned in (("", False), (tmp_path / "nowhere.sqlite", True), (closed / "x.sqlite", True), ("~no-such-user/x.sqlite", True), ("x" * 300, True)):
+    older(mi_built(tmp_path / "older.sqlite"))
+    (tmp_path / "text.sqlite").write_text("not an index " * 100)
+    paths = [tmp_path / "nowhere.sqlite", closed / "x.sqlite", tmp_path, tmp_path / "older.sqlite", tmp_path / "text.sqlite", "~no-such-user/x.sqlite", "x" * 300]
+    for value, warned in [("", False), *((p, True) for p in paths)]:
         now = started(server, monkeypatch, value)
         assert tools(now) == before and now.mcp.instructions is None
         assert ("find_methods and read_method are off" in capsys.readouterr().err) is warned

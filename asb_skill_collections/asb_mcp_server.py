@@ -74,13 +74,27 @@ METHODS_RULE = (
 )
 
 
-def methods_file() -> Path | None:
-    """The index of methods, or None when the variable is not set or names no file that can be reached."""
-    path = os.path.expanduser((os.environ.get(METHODS_INDEX_ENV) or "").strip())
-    return Path(path) if os.path.isfile(path) else None
+@lru_cache(maxsize=1)
+def _methods(path: Path, *identity) -> methods_index.Methods:
+    """The open index. Its identity on disk is part of the key, so that a new file at the same path is opened."""
+    return methods_index.Methods(path)
 
 
-mcp = FastMCP("asb-skills", instructions=METHODS_RULE if methods_file() else None)
+def _ask_methods(use) -> dict:
+    """Answer from the index that the variable names, or say why it cannot be read."""
+    path = Path(os.path.expanduser((os.environ.get(METHODS_INDEX_ENV) or "").strip()))
+    try:
+        on_disk = path.stat()
+        return use(_methods(path, on_disk.st_ino, on_disk.st_mtime_ns, on_disk.st_size))
+    except (OSError, sqlite3.DatabaseError) as error:
+        why = getattr(error, "strerror", None) or str(error)
+    return {"found": False, "note": f"No readable index of methods ({why}): set {METHODS_INDEX_ENV} to its file, or use search_skills."}
+
+
+#: Why there are no methods here, or None when the index opens.
+WITHOUT_METHODS = _ask_methods(lambda index: {"note": None})["note"]
+
+mcp = FastMCP("asb-skills", instructions=None if WITHOUT_METHODS else METHODS_RULE)
 
 
 # --------------------------------------------------------------------------- #
@@ -230,24 +244,6 @@ def get_workflow(slug: str, collection: str) -> str:
     return text
 
 
-@lru_cache(maxsize=1)
-def _methods(path: Path, *identity) -> methods_index.Methods:
-    """The open index. Its identity on disk is part of the key, so that a new file at the same path is opened."""
-    return methods_index.Methods(path)
-
-
-def _ask_methods(use) -> dict:
-    """Answer from the index, or say that its file is missing, damaged or built for another version."""
-    path = methods_file()
-    try:
-        if path:
-            on_disk = path.stat()
-            return use(_methods(path, on_disk.st_ino, on_disk.st_mtime_ns, on_disk.st_size))
-    except (OSError, sqlite3.DatabaseError):
-        pass
-    return {"found": False, "note": f"No readable index of methods: set {METHODS_INDEX_ENV} to its file, built for this version, or use search_skills."}
-
-
 def find_methods(need: str) -> dict:
     """Propose the published methods that fit a need, ten at most, best first. Then read the one you choose with read_method.
 
@@ -272,18 +268,18 @@ def read_method(doi: str, need: str = "", part: int = 1) -> dict:
     Always give `need`, the whole task as for find_methods: a long article comes in parts, and the passages closest to `need`
     are in the first one. Read `note` before the rest: it asks to check that the article fits, says whether there is another
     `part`, and how far to trust what is given. `text` leaves out the list of references, and a table or a figure that it cites
-    may be missing: open the published article for it. When the text cannot be repeated here, `text` is null, and `page` holds
+    may be missing: open the published article for it. When the text is not in this index, `text` is null, and `page` holds
     its method rewritten in the order in which it is applied, or, without such a page, `cards` holds the ASB skills of this
-    article. Its `abstract` comes with them when it is open. A free copy, when `note` says that one exists, is better than both.
-    Cite the article: its `source`, its title and its DOI."""
+    article, with its `abstract` when that one can be repeated. A free copy, when `note` says that one exists, is better than both.
+    Cite the article: its `source`, its title and its DOI. When `source` is null, do not complete the authors from memory."""
     return _ask_methods(lambda index: index.read(doi, need, part))
 
 
-if methods_file():
+if not WITHOUT_METHODS:
     mcp.tool()(find_methods)
     mcp.tool()(read_method)
 elif (os.environ.get(METHODS_INDEX_ENV) or "").strip():
-    print(f"asb-mcp: {METHODS_INDEX_ENV} names no file that can be read, so find_methods and read_method are off.", file=sys.stderr)
+    print(f"asb-mcp: find_methods and read_method are off. {WITHOUT_METHODS}", file=sys.stderr)
 
 
 def main() -> None:
