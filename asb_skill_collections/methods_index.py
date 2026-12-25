@@ -15,11 +15,12 @@ from collections import Counter
 from collections.abc import Iterable
 from pathlib import Path
 
-VERSION = 1        # of the file: one built for another version is refused
+VERSION = 2        # of the file: one built for another version is refused
 SIZE = 46_000      # bytes of text given at once: some agent shells cut a tool's reply at 51,200 bytes, whatever it holds
 LONGEST = SIZE // 2  # bytes of one passage or one card: a longer one would leave no room for others
 ABSTRACT = 4_000   # bytes of an abstract in a list, so that ten of them fit in one reply
 CANDIDATES = 10    # methods proposed for a need
+NAMED = 10         # authors named in a reply; the file has them all
 FUSED = 60         # usual constant when two rankings become one
 ASKED = 200        # distinct words of a need that are searched, the first ones; the time grows with their number
 K1, B = 1.5, 0.75  # BM25 constants inside one article; FTS5 applies its own elsewhere
@@ -33,12 +34,13 @@ NONE_FITS = (
     "If none of these is the method that the task calls for, search once or twice with other terms. If there is still none, "
     "say so and give no value: one computed from memory or with another method is worse than none."
 )
+EXTRACTED = "The text was extracted automatically and cut into passages, without its figures: it can contain errors."
 OPEN = re.compile(r"CC0-1\.0|CC-BY-\d\.\d")  # licenses under which this file repeats the text of an article
 QUOTES = re.compile(r"^## Evidence", re.MULTILINE)  # section of a skill card that quotes its article
 
 SCHEMA = f"""
 pragma user_version = {VERSION};
-create table article (id integer primary key, doi text unique, title text, license text, abstract text, free integer, whole integer, page text);
+create table article (id integer primary key, doi text unique, title text, license text, authors text, journal text, year integer, abstract text, free integer, whole integer, page text);
 create table card (id integer primary key, collection text, slug text, description text, text text);
 create table holds (card integer, article integer);
 create index holds_article on holds (article);
@@ -82,12 +84,14 @@ def weight(value: object) -> int:
 
 
 def build(path: str | Path, cards: Iterable[dict], articles: Iterable[dict]) -> dict[str, int]:
-    """Write the index. A card gives collection, slug, description, head, page, text and dois; an article doi, title, license, abstract and passages.
+    """Write the index. A card gives collection, slug, description, head, page, text and dois; an article doi, title, license, authors, journal, year,
+    abstract and passages.
 
     `head` and `page` are the words that find a card, `text` is what a reader gets of it when an article of the card has no passage:
     the card without its section of quotes. Passages are (heading, text) pairs in the order of the article; with `head` and `page`,
-    they are all that is searched. Only an article under an open license has passages or an abstract. The others say whether a `free` copy is on record, and whether their cards were written with the `whole` article
-    at hand. They can have a `page`, their method in our own words, once the caller has checked that it may be shown.
+    they are all that is searched. Only an article under an open license, with its list of authors, has passages or an abstract.
+    The others say whether a `free` copy is on record, and whether their cards were written with the `whole` article at hand. They
+    can have a `page`, their method in our own words, once the caller has checked that it may be shown.
     The file takes its name once it is complete, and never replaces another one.
     """
     path = Path(path)
@@ -111,13 +115,16 @@ def _checked(article: dict) -> tuple[dict, list[tuple[str, str]]]:
     passages = [(heading, text) for heading, text in article.get("passages") or () if text.strip()]
     if (passages or abstract) and not OPEN.fullmatch(license or ""):
         raise ValueError(f"text without an open license: {doi} has {license!r}, not CC0-1.0 or CC-BY-4.0")
+    if (passages or abstract) and not article.get("authors"):
+        raise ValueError(f"text without its authors: {doi}")
     if any(weight(text) > LONGEST for _, text in passages):
         raise ValueError(f"a passage of more than {LONGEST} bytes: {doi}")
     if page and passages:
         raise ValueError(f"a page and the text itself: {doi}")
     if page and weight(page) + weight(abstract) > SIZE:
         raise ValueError(f"a page longer than one reply: {doi}")
-    return {"doi": doi, "title": article["title"], "license": license, "abstract": abstract, "free": article.get("free"), "whole": article.get("whole"), "page": page}, passages
+    kept = {"doi": doi, "title": article["title"], "license": license, "authors": "; ".join(article.get("authors") or ()) or None, "abstract": abstract, "page": page}
+    return kept | {k: article.get(k) for k in ("journal", "year", "free", "whole")}, passages
 
 
 def _fill(part: Path, cards: Iterable[dict], articles: Iterable[dict]) -> dict[str, int]:
@@ -129,7 +136,7 @@ def _fill(part: Path, cards: Iterable[dict], articles: Iterable[dict]) -> dict[s
             kept, passages = _checked(article)
             if kept["doi"] in known:
                 raise ValueError(f"the same article twice: {kept['doi']}")
-            known[kept["doi"]] = row = db.execute("insert into article (doi, title, license, abstract, free, whole, page) values (:doi, :title, :license, :abstract, :free, :whole, :page)", kept).lastrowid
+            known[kept["doi"]] = row = db.execute("insert into article (doi, title, license, authors, journal, year, abstract, free, whole, page) values (:doi, :title, :license, :authors, :journal, :year, :abstract, :free, :whole, :page)", kept).lastrowid
             if not passages:
                 unread.add(kept["doi"])
             for heading, text in passages:
@@ -209,6 +216,21 @@ def shortened(text: str, size: int) -> str:
     return text + GAP
 
 
+def license_url(license: str | None) -> str | None:
+    """Address of a Creative Commons license named as CC0-1.0 or CC-BY-NC-4.0."""
+    if license == "CC0-1.0":
+        return "https://creativecommons.org/publicdomain/zero/1.0/"
+    named = re.fullmatch(r"CC-(BY[-A-Z]*)-(\d\.\d)", license or "")
+    return f"https://creativecommons.org/licenses/{named[1].lower()}/{named[2]}/" if named else None
+
+
+def source(authors: str | None, journal: str | None, year: int | None) -> str | None:
+    """Who wrote an article, where and when, as far as it is known."""
+    names = (authors or "").split("; ")
+    who = ", ".join(names[:NAMED]) + " et al" * (len(names) > NAMED)
+    return ". ".join(x for x in (who, ", ".join(str(x) for x in (journal, year) if x)) if x) or None
+
+
 def joined(passages: list[str], kept: list[int]) -> str:
     """The passages kept, with a mark wherever others are left out."""
     out, last = [], -1
@@ -275,12 +297,17 @@ class Methods:
 
     def _proposed(self, article: int, card: int | None) -> dict:
         """What helps to choose one article: its abstract, or the situation that its best card is written for."""
-        doi, title, license, abstract = self.db.execute("select doi, title, license, abstract from article where id = ?", (article,)).fetchone()
-        out = {"doi": doi, "title": title, "license": license, "text": article in self.with_text, "abstract": abstract and shortened(abstract, ABSTRACT), "use_when": None, "card": None}
+        abstract, = self.db.execute("select abstract from article where id = ?", (article,)).fetchone()
+        out = self._credit(article) | {"text": article in self.with_text, "abstract": abstract and shortened(abstract, ABSTRACT), "use_when": None, "card": None}
         if card is not None:
             collection, slug, use_when = self.db.execute("select collection, slug, description from card where id = ?", (card,)).fetchone()
             out |= {"use_when": None if abstract else shortened(use_when, ABSTRACT), "card": {"collection": collection, "slug": slug}}
         return out
+
+    def _credit(self, article: int) -> dict:
+        """What an open license asks to say of an article: its title, its authors, its address and its license."""
+        doi, title, license, *rest = self.db.execute("select doi, title, license, authors, journal, year from article where id = ?", (article,)).fetchone()
+        return {"doi": doi, "title": title, "source": source(*rest), "license": license, "license_url": license_url(license)}
 
     def read(self, doi: str, need: str = "", part: int = 1, size: int = SIZE) -> dict:
         """The text of one article, whole when it fits in ``size`` bytes, otherwise in parts, the passages closest to the need first.
@@ -289,14 +316,14 @@ class Methods:
         Every part follows the need given with part 1, so that nothing is repeated or lost between them.
         The note comes before the text: a shell that cuts a long reply keeps its beginning.
         """
-        found = self.db.execute("select id, doi, title, license, abstract, free, whole, page from article where doi = ?", (bare(doi),)).fetchone()
+        found = self.db.execute("select id, doi, title, abstract, free, whole, page from article where doi = ?", (bare(doi),)).fetchone()
         if not found:
             return {"found": False, "note": "No article with this DOI here: take one from the list of methods."}
-        article, doi, title, license, abstract, free, whole, page = found
+        article, doi, title, abstract, free, whole, page = found
         if part == 1:
             self.needs[article] = need
         need = self.needs.get(article, need)
-        out = {"found": True, "doi": doi, "title": title, "license": license}
+        out = {"found": True} | self._credit(article)
         if article in self.with_text:
             return out | self._text(article, title, need, part, size)
         note = [FIT, "The text of this article cannot be repeated here."]
@@ -321,14 +348,14 @@ class Methods:
         head = f"# {title}\n\n"
         whole = head + "\n\n".join(shown)
         if weight(whole) <= size:
-            return {"note": FIT, "whole": True, "text": whole}
+            return {"note": f"{FIT} {EXTRACTED}", "whole": True, "text": whole}
         points, once = scores(need, shown), {s: i for i, s in reversed(list(enumerate(shown)))}  # a repeated passage counts once
         around = len(GAP) + 2 * 4 - 2  # a passage can bring a mark and two blank lines, and is not quoted alone
         room = size - weight(head) - weight(GAP)
         parts = portions([weight(s) + around for s in shown], sorted(once.values(), key=lambda i: -points[i]), room)
         if not 1 <= part <= len(parts):
             return {"note": f"This article has {len(parts)} parts.", "whole": False, "text": None}
-        note = f"{FIT} {said(part, parts, len(once), 'passages', self.needs.get(article))} {GAP} marks what is left out."
+        note = f"{FIT} {said(part, parts, len(once), 'passages', self.needs.get(article))} {GAP} marks what is left out. {EXTRACTED}"
         return {"note": note, "whole": False, "text": head + joined(shown, sorted(parts[part - 1]))}
 
     def _cards(self, article: int, need: str, part: int, size: int) -> tuple[list[dict], list[str]]:

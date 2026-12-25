@@ -35,6 +35,7 @@ from asb_skill_collections import methods_index
 articles = [
     {
         "doi": "10.1234/open", "title": "Peak filling by shifted alignment", "license": "CC-BY-4.0",
+        "authors": ["Ada Example", "Alan Sample"], "journal": "Journal of Examples", "year": 2026,
         "abstract": "We fill missing peaks.",
         "passages": [("Abstract", "We fill missing peaks."), ("Methods", "A missing peak is filled when its correlation exceeds 0.8.")],
     },
@@ -88,6 +89,7 @@ methods_index.build("metabolomics.sqlite", cards, articles)
 | Field | Content |
 |---|---|
 | `license` | `passages` and `abstract` are accepted under `CC0-1.0` or `CC-BY-4.0` (or an earlier CC-BY, as `CC-BY-3.0`) only. Check it on the publisher's page: a repository copy can have another one |
+| `authors`, `journal`, `year` | Every reply that repeats a text names them, with the DOI and the address of the license, as CC-BY asks. `build` refuses a text without its authors |
 | `passages` | `(heading, text)` pairs in the order of the article, without its references. Keep them short, 900 characters at most: a long article is given by its closest passages |
 | `free`, `whole` | For an article without passages: a free copy is on record, its cards were written with the whole article at hand |
 | `page` | For an article without passages: its method in your own words, once you have checked that it may be shown |

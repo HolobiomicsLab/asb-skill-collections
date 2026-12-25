@@ -254,7 +254,7 @@ def find_methods(need: str) -> dict:
     Write `need` in English: in at most sixty words, the technical terms that the title, the abstract and the methods section
     of a suitable article would use for the kind of data, the task, the operations and the output, then the whole task as you
     have it, with its data and its constraints, not a summary. The name of a method is not needed. Each proposal gives its
-    article (`doi`, `title`, `license`), whether its `text` can be read here, and its `abstract` or, when there is none here,
+    article (`doi`, `title`, `source`, `license`), whether its `text` can be read here, and its `abstract` or, when there is none here,
     `use_when`, a situation that its best `card` is written for. Compare them and choose the one that fits the need, often not
     the first. There is always a list, even for a need outside the `domains` covered: follow `note` when none of the
     methods is the one that the need calls for."""
@@ -275,7 +275,7 @@ def read_method(doi: str, need: str = "", part: int = 1) -> dict:
     may be missing: open the published article for it. When the text cannot be repeated here, `text` is null, and `page` holds
     its method rewritten in the order in which it is applied, or, without such a page, `cards` holds the ASB skills of this
     article. Its `abstract` comes with them when it is open. A free copy, when `note` says that one exists, is better than both.
-    Cite the DOI."""
+    Cite the article: its `source`, its title and its DOI."""
     return _ask_methods(lambda index: index.read(doi, need, part))
 
 
