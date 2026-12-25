@@ -15,11 +15,12 @@ import pytest
 
 from asb_skill_collections import methods_index as mi
 
+WRITTEN = {"authors": ["Ada Example", "Alan Sample"], "journal": "Journal of Examples", "year": 2026}
 ARTICLES = [
-    {"doi": "10.1/open", "title": "Peak filling by shifted alignment", "license": "CC-BY-4.0", "abstract": "We fill peaks.",
+    WRITTEN | {"doi": "10.1/open", "title": "Peak filling by shifted alignment", "license": "CC-BY-4.0", "abstract": "We fill peaks.",
      "passages": [("Introduction", "Spectra shift between samples."), ("Methods", "A missing peak is filled when its correlation exceeds 0.8."), ("Methods", "Samples were frozen.")]},
-    {"doi": "10.1/closed", "title": "Assembly of contigs", "license": None, "abstract": None, "free": True, "whole": True, "passages": []},
-    {"doi": "10.1/other", "title": "Another method", "license": "CC-BY-4.0", "abstract": None, "passages": [("Methods", "Blanks are divided by their total before any other step.")]},
+    WRITTEN | {"doi": "10.1/closed", "title": "Assembly of contigs", "license": None, "abstract": None, "free": True, "whole": True, "passages": []},
+    WRITTEN | {"doi": "10.1/other", "title": "Another method", "license": "CC-BY-4.0", "abstract": None, "passages": [("Methods", "Blanks are divided by their total before any other step.")]},
 ]
 CUT = 51_200  # bytes that some agent shells keep of a reply
 CARDS = [
@@ -43,7 +44,7 @@ def test_a_method_is_described_by_its_abstract_or_by_its_card_when_it_has_none(i
 
 def test_a_need_gets_a_list_with_what_each_method_is_for(index):
     first, *others = index.find("My aligned spectra have missing peaks")
-    assert first == {"doi": "10.1/open", "title": "Peak filling by shifted alignment", "license": "CC-BY-4.0", "text": True, "abstract": "We fill peaks.", "use_when": None, "card": {"collection": "metabolomics", "slug": "fill-peaks"}}
+    assert first == {"doi": "10.1/open", "title": "Peak filling by shifted alignment", "source": "Ada Example, Alan Sample. Journal of Examples, 2026", "license": "CC-BY-4.0", "license_url": "https://creativecommons.org/licenses/by/4.0/", "text": True, "abstract": "We fill peaks.", "use_when": None, "card": {"collection": "metabolomics", "slug": "fill-peaks"}}
     assert index.find("aligned spectra total contigs", limit=2) == index.find("aligned spectra total contigs")[:2]
 
 
@@ -66,6 +67,57 @@ def test_an_article_is_read_whole_when_it_fits(index):
     got = index.read(" 10.1/OPEN ")
     assert got["whole"] is True and got["license"] == "CC-BY-4.0"
     assert got["text"] == "# Peak filling by shifted alignment\n\n[Introduction]\nSpectra shift between samples.\n\n[Methods]\nA missing peak is filled when its correlation exceeds 0.8.\n\n[Methods]\nSamples were frozen."
+
+
+def test_every_text_comes_with_what_its_license_asks_to_say(index):
+    """Whole, in part, or in the list: its authors, its address, its license, and that it was cut."""
+    for got in (index.read("10.1/open"), index.read("10.1/open", "correlation", size=150), index.find("missing peaks")[0]):
+        assert (got["doi"], got["license_url"], got["source"]) == ("10.1/open", "https://creativecommons.org/licenses/by/4.0/", "Ada Example, Alan Sample. Journal of Examples, 2026")
+        assert "note" not in got or "extracted automatically and cut into passages, without its figures" in got["note"]
+    assert "extracted" not in index.read("10.1/closed")["note"]
+
+
+def test_an_abstract_given_alone_comes_with_its_credit_too(tmp_path):
+    mi.build(tmp_path / "x.sqlite", [CARDS[1]], [ARTICLES[1] | {"abstract": "We join contigs.", "license": "CC-BY-3.0"}])
+    got = mi.Methods(tmp_path / "x.sqlite").read("10.1/closed")
+    assert (got["abstract"], got["license"], got["license_url"]) == ("We join contigs.", "CC-BY-3.0", "https://creativecommons.org/licenses/by/3.0/")
+    assert got["source"].startswith("Ada Example")
+
+
+def test_the_file_does_not_hold_the_sentences_that_it_only_searches(tmp_path):
+    """A card can quote its article: its words serve the search, their order is not kept."""
+    page = "zebra walks over yellow bridges while apples fall"
+    mi.build(tmp_path / "x.sqlite", [CARDS[1] | {"page": page}], [ARTICLES[1]])
+    db = sqlite3.connect(tmp_path / "x.sqlite")
+    db.execute("create virtual table temp.v using fts5vocab('main', 'page_words', 'instance')")
+    kept = [w for w, in db.execute("select term from temp.v order by offset")]
+    assert kept == sorted(mi.words(page)) != mi.words(page)
+
+
+@pytest.mark.parametrize("version", [mi.VERSION - 1, mi.VERSION + 1])
+def test_an_index_of_another_version_is_refused_with_both_numbers(tmp_path, version):
+    mi.build(tmp_path / "x.sqlite", CARDS, ARTICLES)
+    db = sqlite3.connect(tmp_path / "x.sqlite")
+    db.execute(f"pragma user_version = {version}")
+    db.commit()
+    with pytest.raises(sqlite3.DatabaseError, match=f"version {version} and this server reads version {mi.VERSION}"):
+        mi.Methods(tmp_path / "x.sqlite")
+
+
+@pytest.mark.parametrize("license, address", [("CC0-1.0", "https://creativecommons.org/publicdomain/zero/1.0/"), ("CC-BY-2.0", "https://creativecommons.org/licenses/by/2.0/"), ("CC-BY-NC-ND-4.0", "https://creativecommons.org/licenses/by-nc-nd/4.0/"), ("other-oa", None), (None, None)])
+def test_a_license_has_its_address(license, address):
+    assert mi.license_url(license) == address
+
+
+def test_a_long_list_of_authors_is_cut_in_a_reply_and_whole_in_the_file(tmp_path):
+    names = [f"Author {n}" for n in range(12)]
+    mi.build(tmp_path / "x.sqlite", [CARDS[0]], [ARTICLES[0] | {"authors": names, "journal": None}])
+    index = mi.Methods(tmp_path / "x.sqlite")
+    assert index.read("10.1/open")["source"] == ", ".join(names[:10]) + " et al. 2026"
+    assert index.db.execute("select authors from article").fetchone() == ("; ".join(names),)
+    assert mi.source("; ".join(names[:10]), None, None) == ", ".join(names[:10])
+    assert mi.weight(mi.source("; ".join("N" * 200 for _ in range(12)), "J" * 300, 2020)) <= mi.CREDIT
+    assert [mi.source(*x) for x in ((None, None, None), (None, "Cell", 2020), ("A; B", None, None))] == [None, "Cell, 2020", "A, B"]
 
 
 def test_a_long_article_comes_in_parts_with_the_passages_closest_to_the_need_first(index):
@@ -145,7 +197,7 @@ def test_a_long_abstract_leaves_room_for_the_rest(tmp_path):
     """Ten of them fit in a list, and what is read with one is shorter."""
     long = "We add 10 µL. " * 500
     cards = [CARDS[1] | {"slug": f"card-{i}", "text": "Join two contigs. " * 20, "dois": [f"10.1/{i % 12}"]} for i in range(200)]
-    mi.build(tmp_path / "x.sqlite", cards, [ARTICLES[1] | {"doi": f"10.1/{i}", "abstract": long, "license": "CC-BY-4.0"} for i in range(12)])
+    mi.build(tmp_path / "x.sqlite", cards, [ARTICLES[1] | {"doi": f"10.1/{i}", "abstract": long, "license": "CC-BY-4.0", "authors": [f"Maria Magdalena Example-Sample {n}" for n in range(300)]} for i in range(12)])
     index = mi.Methods(tmp_path / "x.sqlite")
     listed = index.find("contigs overlap")
     assert len(listed) == 10 and mi.weight(listed) < CUT - 1_000 and listed[0]["abstract"].endswith("[...]")
@@ -282,7 +334,7 @@ def test_a_short_part_counts_with_its_neighbour(text, found):
 
 def test_gas_and_liquid_chromatography_are_two_needs(tmp_path):
     def article(name):
-        return {"doi": f"10.1/{name}", "title": name, "license": "CC-BY-4.0", "abstract": None, "passages": [("Methods", f"Peaks of {name} data are aligned.")]}
+        return WRITTEN | {"doi": f"10.1/{name}", "title": name, "license": "CC-BY-4.0", "abstract": None, "passages": [("Methods", f"Peaks of {name} data are aligned.")]}
 
     cards = [{"collection": "metabolomics", "slug": n, "description": "", "head": "", "page": "", "text": "", "dois": [f"10.1/{n}"]} for n in ("gc-ms", "lc-ms", "ce-ms")]
     mi.build(tmp_path / "x.sqlite", cards, [article(n) for n in ("gc-ms", "lc-ms", "ce-ms")])
@@ -292,7 +344,7 @@ def test_gas_and_liquid_chromatography_are_two_needs(tmp_path):
 
 def test_a_better_article_on_both_sides_comes_first(tmp_path):
     """An article whose text does not match ranks after every text that does, however few cards match."""
-    articles = [{"doi": f"10.1/{i:02}", "title": "", "license": "CC-BY-4.0", "abstract": None, "passages": [("Methods", "peaks " * (20 - i) + "other " * i)]} for i in range(20)] + [{"doi": "10.1/no", "title": "", "license": "CC-BY-4.0", "abstract": None, "passages": [("Methods", "nothing")]}]
+    articles = [WRITTEN | {"doi": f"10.1/{i:02}", "title": "", "license": "CC-BY-4.0", "abstract": None, "passages": [("Methods", "peaks " * (20 - i) + "other " * i)]} for i in range(20)] + [WRITTEN | {"doi": "10.1/no", "title": "", "license": "CC-BY-4.0", "abstract": None, "passages": [("Methods", "nothing")]}]
     cards = [{"collection": "metabolomics", "slug": d, "description": "", "head": "", "page": page, "text": "", "dois": [f"10.1/{d}"]} for d, page in (("15", "peaks peaks"), ("no", "peaks and other things"))]
     mi.build(tmp_path / "x.sqlite", cards, articles)
     order = [m["doi"] for m in mi.Methods(tmp_path / "x.sqlite").find("peaks", 30)]
@@ -327,6 +379,8 @@ def test_the_index_is_never_written_over_or_changed_by_a_reader(index, tmp_path)
 
 @pytest.mark.parametrize("cards, articles, said", [([CARDS[0] | {"dois": []}], ARTICLES, "fill-peaks"), (CARDS, [ARTICLES[0] | {"license": None}], "10.1/open"), (CARDS, [ARTICLES[1] | {"abstract": "We join."}], "10.1/closed"), ([CARDS[1] | {"text": None}], ARTICLES, "join-contigs"), (CARDS, [ARTICLES[0] | {"page": "## 1. Fill"}], "10.1/open"),
     (CARDS, [ARTICLES[0] | {"license": "CC-BY-NC-ND-4.0"}], "10.1/open"), (CARDS, [ARTICLES[0] | {"license": "All rights reserved"}], "10.1/open"), (CARDS, [ARTICLES[1] | {"page": "Join. " * 9_000}], "10.1/closed"), (CARDS, ARTICLES[:1], "join-contigs"),
+    (CARDS, [ARTICLES[0] | {"authors": []}], "without its authors: 10.1/open"), (CARDS, [ARTICLES[1] | {"abstract": "We join.", "license": "CC-BY-4.0", "authors": None}], "without its authors: 10.1/closed"),
+    *[(CARDS, [ARTICLES[0] | {"authors": a}], "10.1/open") for a in ("Ada Example", [""], [" "], [None], ["A; B"])],
     (CARDS, [ARTICLES[0] | {"license": "CC0"}], "10.1/open has 'CC0', not CC0-1.0"), (CARDS, [*ARTICLES, ARTICLES[0] | {"doi": "https://doi.org/10.1/OPEN"}], "twice: 10.1/open"),
     (CARDS, [ARTICLES[0] | {"passages": [("Methods", "word " * 5_000)]}], "10.1/open"), ([CARDS[1] | {"text": "Join two contigs. " * 2_000}], ARTICLES, "join-contigs"),
     ([CARDS[1] | {"text": "## When to use\n\nJoin.\n\n## Evidence\n\n- We join contigs."}], ARTICLES, "join-contigs")])
@@ -376,6 +430,11 @@ def started(server, monkeypatch, path):
     return importlib.reload(server)
 
 
+def mi_built(path):
+    mi.build(path, CARDS, ARTICLES)
+    return path
+
+
 def tools(server):
     return {t.name for t in asyncio.run(server.mcp.list_tools())}
 
@@ -384,7 +443,10 @@ def test_without_an_index_the_server_is_as_before(server, monkeypatch, tmp_path,
     before = {"list_collections", "search_skills", "search_workflows", "search_tools", "get_skill", "get_workflow"}
     closed = tmp_path / "closed"
     closed.mkdir(mode=0)
-    for value, warned in (("", False), (tmp_path / "nowhere.sqlite", True), (closed / "x.sqlite", True), ("~no-such-user/x.sqlite", True), ("x" * 300, True)):
+    older(mi_built(tmp_path / "older.sqlite"))
+    (tmp_path / "text.sqlite").write_text("not an index " * 100)
+    paths = [tmp_path / "nowhere.sqlite", closed / "x.sqlite", tmp_path, tmp_path / "older.sqlite", tmp_path / "text.sqlite", "~no-such-user/x.sqlite", "x" * 300]
+    for value, warned in [("", False), *((p, True) for p in paths)]:
         now = started(server, monkeypatch, value)
         assert tools(now) == before and now.mcp.instructions is None
         assert ("find_methods and read_method are off" in capsys.readouterr().err) is warned

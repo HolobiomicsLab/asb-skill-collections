@@ -6,7 +6,7 @@ methods, the server gives an agent two more tools:
 | Tool | What it does |
 |---|---|
 | `find_methods(need)` | Proposes ten published methods for a whole task, found by the skill cards and by the text of the articles |
-| `read_method(doi, need, part)` | Gives the article, word for word, when its license is open. Otherwise its method in our own words, or its cards |
+| `read_method(doi, need, part)` | Gives the article, word for word, when its text is in the index. Otherwise its method in our own words, or its cards |
 
 It also gives the agent one general rule: take the values of a method from the tools, never from memory, and give none when the
 method is not found. Without an index the server has neither the tools nor the rule.
@@ -22,7 +22,7 @@ for example `asb-skills-metabolomics`, and with your index:
 ASB_COLLECTIONS_ROOT=/path/to/asb-skills-metabolomics ASB_METHODS_INDEX=/path/to/methods.sqlite asb-mcp
 ```
 
-If the file cannot be read when the server starts, it says so on stderr and works without it. The rule reaches the agent with
+If the file cannot be read when the server starts, or was built for another version, it says why on stderr and works without it. The rule reaches the agent with
 version 1.3 or later of the `mcp` package.
 
 ## Build one
@@ -35,6 +35,7 @@ from asb_skill_collections import methods_index
 articles = [
     {
         "doi": "10.1234/open", "title": "Peak filling by shifted alignment", "license": "CC-BY-4.0",
+        "authors": ["Ada Example", "Alan Sample"], "journal": "Journal of Examples", "year": 2026,
         "abstract": "We fill missing peaks.",
         "passages": [("Abstract", "We fill missing peaks."), ("Methods", "A missing peak is filled when its correlation exceeds 0.8.")],
     },
@@ -82,12 +83,14 @@ methods_index.build("metabolomics.sqlite", cards, articles)
 - `text` is shown for an article whose text is not in the index. Leave out the section `## Evidence`, which quotes the article:
   `build` refuses it.
 - `head`, `page` and the passages are all that is searched. `description`, `title` and `abstract` are not, so repeat them there.
+  For the search, the file keeps the words of a card in alphabetical order, not its sentences.
 
 **Articles** need every DOI that a card names. `corpus.yaml` of a collection has their titles and the licenses on record.
 
 | Field | Content |
 |---|---|
 | `license` | `passages` and `abstract` are accepted under `CC0-1.0` or `CC-BY-4.0` (or an earlier CC-BY, as `CC-BY-3.0`) only. Check it on the publisher's page: a repository copy can have another one |
+| `authors`, `journal`, `year` | Every reply that repeats a text names the first ten authors, with the DOI and the address of the license, as CC-BY asks. `build` refuses a text without its authors |
 | `passages` | `(heading, text)` pairs in the order of the article, without its references. Keep them short, 900 characters at most: a long article is given by its closest passages |
 | `free`, `whole` | For an article without passages: a free copy is on record, its cards were written with the whole article at hand |
 | `page` | For an article without passages: its method in your own words, once you have checked that it may be shown |
