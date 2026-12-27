@@ -48,7 +48,7 @@ def test_the_server_imports_under_an_mcp_the_extra_allows():
 
     server = __import__(SERVER, fromlist=["mcp"])
 
-    assert type(server.mcp).__name__ == "FastMCP"
+    assert isinstance(server.mcp, server.FastMCP)
     assert callable(server.main)
 
 
