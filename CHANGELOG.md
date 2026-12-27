@@ -278,6 +278,9 @@ This repository records two release surfaces, each noted per release:
   commit (the `packs/` tree is byte-identical to the v3.0.0 commit).
 
 ### Fixed
+- `asb-mcp` no longer tells an agent, and so its model provider, where the collections are on this machine.
+  `list_collections` gave the folder of each collection in `dir`; that field is gone. When a file cannot be read, the
+  reply says so without its path, and the path is printed on stderr. The package still finds its files the same way.
 - The entry written by a managed install told the reader to `cd` into the unit while the router said not to,
   and its commands kept `${CLAUDE_SKILL_DIR}`, which only Claude Code fills in and which points at the
   wrong directory in a copied entry. The installer now writes the absolute path of the installed unit into

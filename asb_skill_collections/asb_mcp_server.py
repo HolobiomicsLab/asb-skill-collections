@@ -47,6 +47,7 @@ from pathlib import Path
 
 try:
     from mcp.server.fastmcp import FastMCP
+    from mcp.server.fastmcp.exceptions import ToolError
 except ModuleNotFoundError as exc:  # exercised by tests/test_mcp_import.py
     # The exception names what is missing: no `mcp` at all, or an mcp 2.x that
     # renamed FastMCP. Saying only "requires the 'mcp' package" was wrong in
@@ -94,7 +95,23 @@ def _ask_methods(use) -> dict:
 #: Why there are no methods here, or None when the index opens.
 WITHOUT_METHODS = _ask_methods(lambda index: {"note": None})["note"]
 
-mcp = FastMCP("asb-skills", instructions=None if WITHOUT_METHODS else METHODS_RULE)
+
+class SkillServer(FastMCP):
+    """The replies of these tools go on to a model provider: none names a folder of this machine."""
+
+    async def call_tool(self, name, arguments):
+        """The path of a file that cannot be read goes to stderr, for the person who runs the server, and not into the reply."""
+        try:
+            return await super().call_tool(name, arguments)
+        except ToolError as error:
+            unread = error.__cause__
+            if not isinstance(unread, OSError):
+                raise
+            print(f"asb-mcp: {unread}", file=sys.stderr)
+            raise ToolError(f"A file of the collections cannot be read: {unread.strerror or type(unread).__name__}") from None
+
+
+mcp = SkillServer("asb-skills", instructions=None if WITHOUT_METHODS else METHODS_RULE)
 
 
 # --------------------------------------------------------------------------- #
@@ -187,7 +204,8 @@ def record_skill_load(skill_slug: str, tool_name: str) -> bool:
 def list_collections() -> list[dict]:
     """List the available ASB skill collections (slug, version, counts, what's
     present). Call this first to learn what can be searched."""
-    return idx.discover_collections(None)
+    # `dir`, the folder on this machine, stays inside the package.
+    return [{k: v for k, v in c.items() if k != "dir"} for c in idx.discover_collections(None)]
 
 
 @mcp.tool()
