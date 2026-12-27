@@ -2,12 +2,20 @@
 
 from __future__ import annotations
 
+if __package__ in (None, ""):
+    import os.path as _path
+    import sys as _sys
+
+    _sys.path.insert(0, _path.dirname(_path.dirname(_path.abspath(__file__))))
+
 import argparse
 import datetime as dt
 import functools
 import json
 import pathlib
+import re
 import shlex
+import sys
 import time
 import urllib.error
 import urllib.parse
@@ -15,6 +23,8 @@ import urllib.request
 from collections.abc import Callable, Iterable
 
 import yaml
+
+from scripts.preprint_license import strip_version_suffix
 
 CROSSREF_WORK_URL = "https://api.crossref.org/works/{doi}"
 DEFAULT_STATUSES = ("included", "accepted")
@@ -25,6 +35,15 @@ RETRYABLE_STATUS = (429, 500, 502, 503, 504)
 MAX_ATTEMPTS = 4
 BACKOFF_BASE_S = 2.0
 SOFT_CAP_DAYS = 30
+
+# Prefixes registered with another agency than Crossref; this check never asks
+# that agency, so such a DOI says nothing about a retraction.
+OTHER_AGENCY_PREFIXES = {
+    "10.48550": "DataCite",
+    "10.5281": "DataCite",
+    "10.6084": "DataCite",
+    "10.25345": "DataCite",
+}
 
 
 def retry_delay(attempt: int, retry_after: str | None) -> float:
@@ -66,6 +85,26 @@ def corpus_paths(
 def crossref_work_url(doi: str) -> str:
     """Quote a DOI as one URL path segment."""
     return CROSSREF_WORK_URL.format(doi=urllib.parse.quote(doi, safe=""))
+
+
+def other_agency(doi: str) -> str | None:
+    """Return the agency of the DOI prefix when it is not Crossref's."""
+    return OTHER_AGENCY_PREFIXES.get(doi.split("/", 1)[0])
+
+
+def malformed_reason(doi: str) -> str | None:
+    """Return why the DOI text is malformed, or None when its form looks sound."""
+    if not re.match(r"^10\.\d+(?:\.\d+)*/\S+$", doi):
+        return "not of the form 10.<number>/<name>"
+    if "?" in doi or "#" in doi:
+        return "text of a web address after the DOI"
+    if strip_version_suffix(doi) != doi:
+        return "version marker of a preprint page after the DOI"
+    if re.search(r"/\d{4}-\d{3}[\dXx]$", doi):
+        return "journal number only, without the part that names the article"
+    if re.search(r"\d-[A-Za-z]{2,}$", doi):
+        return "word added after the article number"
+    return None
 
 
 def error_record(doi: str, title: str, exc: Exception) -> dict:
@@ -118,7 +157,13 @@ def format_date(entry: dict) -> str | None:
 
 
 def retraction_records(message: dict, doi: str, title: str) -> list[dict]:
-    """Extract both Crossref retraction relation representations."""
+    """Extract the Crossref retraction notices from every recorded field.
+
+    Crossref records a retraction on the article's own record in
+    ``updated-by``; ``update-to`` sits on the notice and ``relation``
+    carries the link. The same notice DOI reported by two fields gives one
+    hit, keeping the first source in the order above.
+    """
     hits = []
     for entry in message.get("update-to") or []:
         if str(entry.get("type") or "").lower() != "retraction":
@@ -147,7 +192,30 @@ def retraction_records(message: dict, doi: str, title: str) -> list[dict]:
                 "source": "relation.is-retracted-by",
             }
         )
-    return hits
+    for entry in message.get("updated-by") or []:
+        if str(entry.get("type") or "").lower() != "retraction":
+            continue
+        hits.append(
+            {
+                "doi": doi,
+                "title": title,
+                "retraction_doi": entry.get("DOI") or entry.get("doi"),
+                "retraction_date": format_date(entry),
+                "source": "updated-by",
+            }
+        )
+    unique = []
+    by_notice = {}
+    for hit in hits:
+        notice = str(hit["retraction_doi"] or "").strip().lower()
+        kept = by_notice.get(notice) if notice else None
+        if kept is not None:
+            kept["retraction_date"] = kept["retraction_date"] or hit["retraction_date"]
+            continue
+        if notice:
+            by_notice[notice] = hit
+        unique.append(hit)
+    return unique
 
 
 def check_collections(
@@ -173,6 +241,8 @@ def check_collections(
             "retracted": [],
             "errors": [],
             "skipped": [],
+            "not_covered": [],
+            "malformed": [],
             "pending": [],
         }
         for paper in document.get("papers") or []:
@@ -188,12 +258,31 @@ def check_collections(
             if dry_run:
                 row["pending"].append(doi)
                 continue
+            agency = other_agency(doi)
+            if agency is not None:
+                reason = malformed_reason(doi)
+                if reason is None:
+                    row["not_covered"].append(
+                        {"doi": doi, "title": title, "agency": agency}
+                    )
+                else:
+                    row["malformed"].append(
+                        {"doi": doi, "title": title, "reason": reason}
+                    )
+                continue
             try:
                 payload = fetch_with_retries(doi, fetch_json, sleep)
                 message = payload.get("message") if isinstance(payload, dict) else None
                 if not isinstance(message, dict):
                     raise ValueError("Crossref response has no message object")
             except (urllib.error.URLError, TimeoutError, ValueError, OSError) as exc:
+                if isinstance(exc, urllib.error.HTTPError) and exc.code == 404:
+                    reason = malformed_reason(doi)
+                    if reason is not None:
+                        row["malformed"].append(
+                            {"doi": doi, "title": title, "reason": reason}
+                        )
+                        continue
                 row["errors"].append(error_record(doi, title, exc))
                 continue
             row["checked"].append(doi)
@@ -204,23 +293,39 @@ def check_collections(
 
 def finish_report(collections: list[dict]) -> dict:
     """Calculate the outcome, with incomplete answers taking precedence."""
-    has_errors = any(row["errors"] for row in collections)
+    incomplete = any(row["errors"] or row["malformed"] for row in collections)
     has_retractions = any(row["retracted"] for row in collections)
+    if incomplete:
+        exit_code = 3 if has_retractions else 2
+    else:
+        exit_code = 1 if has_retractions else 0
     return {
         "collections": collections,
-        "exit_code": 2 if has_errors else 1 if has_retractions else 0,
+        "exit_code": exit_code,
     }
+
+
+def summary_line(row: dict) -> str:
+    """Render one collection row as a single line of class counts."""
+    retracted = len({hit["doi"].lower() for hit in row["retracted"]})
+    return (
+        f"{row['collection']}/{row['version']}: {len(row['checked'])} checked, "
+        f"{retracted} retracted, {len(row['not_covered'])} not covered, "
+        f"{len(row['malformed'])} malformed, {len(row['errors'])} errors, "
+        f"{len(row['skipped'])} without a DOI"
+    )
 
 
 def render_issue(
     collection: str, version: str, retracted: list[dict]
 ) -> tuple[str, str]:
     """Render a stable, human-reviewable issue without editing any content."""
+    papers = len({hit["doi"].lower() for hit in retracted})
     key = f"{collection}/{version}"
-    title = f"[retraction-watch] {len(retracted)} retracted paper(s) in {key}"
+    title = f"[retraction-watch] {papers} retracted paper(s) in {key}"
     lines = [
         ISSUE_MARKER.format(collection=collection, version=version),
-        f"Crossref reports {len(retracted)} retracted paper(s) in `{key}`.",
+        f"Crossref reports {papers} retracted paper(s) in `{key}`.",
         "",
         "| Source DOI | Retraction DOI | Date | Title |",
         "|---|---|---|---|",
@@ -335,7 +440,7 @@ def main(argv: list[str] | None = None) -> int:
         dry_run=args.dry_run,
     )
     commands = []
-    if report["exit_code"] == 1:
+    if report["exit_code"] in (1, 3):
         issues = (
             json.loads(args.existing_issues.read_text(encoding="utf-8"))
             if args.existing_issues
@@ -357,11 +462,16 @@ def main(argv: list[str] | None = None) -> int:
                 reference_date,
             )
         ]
-    if commands:
-        print("\n".join(commands))
+    # The report is written before anything is printed: a failure to write it
+    # then leaves no command behind, and the workflow sees a check that did
+    # not finish instead of a complete answer.
     if args.report:
         args.report.parent.mkdir(parents=True, exist_ok=True)
         args.report.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    if commands:
+        print("\n".join(commands))
+    for row in report["collections"]:
+        print(summary_line(row), file=sys.stderr)
     return report["exit_code"]
 
 
