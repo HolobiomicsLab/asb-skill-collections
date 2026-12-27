@@ -221,6 +221,31 @@ def test_the_next_part_follows_the_first_one_even_when_the_need_is_reworded(inde
     assert "frozen" in again and "exceeds 0.8" not in again
 
 
+def test_two_readings_of_one_article_at_once_lose_nothing(index):
+    """Agents that share a server can read the same article for two needs, each one part after the other and in its own words."""
+    asked = [("which correlation fills a peak", "a peak filled by correlation"), ("how the samples were frozen", "frozen samples")]
+    texts = [[index.read("10.1/open", first, 1, size=150)["text"]] for first, _ in asked]
+    for part in (2, 3):
+        for got, (first, reworded) in zip(texts, asked):
+            answer = index.read("10.1/open", reworded, part, size=150)
+            got.append(answer["text"])
+            assert repr(first) in answer["note"]
+    assert texts[0][0] != texts[1][0]
+    assert all(sum(s in t for t in got) == 1 for got in texts for s in ("Spectra shift", "exceeds 0.8", "frozen"))
+
+
+def test_two_readings_of_the_cards_of_one_article_at_once_lose_nothing(tmp_path):
+    index, needs = closed_article(tmp_path), ("telomeres and scaffolds", "the reads")
+    seen = [[c["slug"] for n in parts for c in n] for parts in zip(*([index.read("10.1/closed", need, n, 600)["cards"] for need in needs] for n in range(1, 9)))]
+    assert seen[0] != seen[1] and sorted(seen[0]) == sorted(seen[1]) == [f"card-{i:02}" for i in range(14)]
+
+
+def test_the_needs_that_the_server_remembers_are_few(index):
+    for i in range(50):
+        index.read("10.1/open", f"need {i}", 1, size=150)
+    assert [len(needs) for needs in index.needs.values()] == [mi.READINGS]
+
+
 def test_the_note_comes_before_what_a_shell_can_cut(index):
     for doi, last in (("10.1/open", "text"), ("10.1/closed", "cards")):
         keys = list(index.read(doi))

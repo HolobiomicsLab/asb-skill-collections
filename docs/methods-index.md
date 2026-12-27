@@ -103,5 +103,5 @@ A build that is killed can leave a file that ends in `.part`: delete it before t
 - A need is searched in English, by its letters from a to z and its digits. Write "alpha", not "α", and "naive", not "naïve".
   Singular and plural of a short word are two words: "peak", "peaks".
 - One search takes 0.7 s in an unpublished index of the ten collections, with 36,000 cards and 69,000 passages.
-- The server remembers the need given with part 1 of an article, for all the agents that share its connection and until it
-  stops. A later part says which need it follows, or that part 1 has to be read again.
+- The server remembers the last eight needs given with part 1 of an article, for all the agents that share its connection and
+  until it stops. A later part follows the one closest to its own words and says which, or that part 1 has to be read again.

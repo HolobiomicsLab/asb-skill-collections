@@ -39,6 +39,8 @@ This repository records two release surfaces, each noted per release:
   `docs/methods-index.md` says how to build one. Without it the server is unchanged.
   Every reply that repeats an article names its authors, its journal, its year and the address of its license; `build`
   refuses a text without its authors, and an index built before this has to be built again.
+  Several agents can read one article at once through the same server: a later part follows the reading that is the closest
+  to its own words. Before, it followed the last one started, and passages were lost.
 - `asbb install --runtime opencode` and `--runtime vibe`: the managed install for OpenCode
   (`$XDG_CONFIG_HOME/opencode/skills`, where only the routers are registered) and for Mistral Vibe
   (`$VIBE_HOME/skills`). After an OpenCode install the command prints the `external_directory` permission

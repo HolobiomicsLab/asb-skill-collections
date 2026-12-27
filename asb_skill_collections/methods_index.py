@@ -24,6 +24,7 @@ NAMED = 10         # authors named in a reply, in CREDIT bytes at most with the 
 CREDIT = 600
 FUSED = 60         # usual constant when two rankings become one
 ASKED = 200        # distinct words of a need that are searched, the first ones; the time grows with their number
+READINGS = 8       # readings of one article that can go on at once, the last ones
 K1, B = 1.5, 0.75  # BM25 constants inside one article; FTS5 applies its own elsewhere
 GAP = "[...]"
 
@@ -258,7 +259,7 @@ class Methods:
         found, = self.db.execute("pragma user_version").fetchone()
         if found != VERSION:
             raise sqlite3.DatabaseError(f"the file has version {found} and this server reads version {VERSION}")
-        self.needs: dict[int, str] = {}  # article -> the need of its part 1: agents reword it from one part to the next
+        self.needs: dict[int, list[str]] = {}  # article -> the needs of its part 1, the last one first: several agents can read it at once
         self.domains = [d for d, in self.db.execute("select distinct collection from card order by collection")]
         self.owner = dict(self.db.execute("select id, article from passage"))
         self.with_text = set(self.owner.values())
@@ -324,7 +325,7 @@ class Methods:
         """The text of one article, whole when it fits in ``size`` bytes, otherwise in parts, the passages closest to the need first.
 
         An article whose text is not here gives its abstract, if any, then its page of method, or its cards, in parts too.
-        Every part follows the need given with part 1, so that nothing is repeated or lost between them.
+        Every part follows the need given with a part 1, the closest to its own words, so that nothing is repeated or lost between them.
         The note comes before the text: a shell that cuts a long reply keeps its beginning.
         """
         found = self.db.execute("select id, doi, title, abstract, free, whole, page from article where doi = ?", (bare(doi),)).fetchone()
@@ -332,8 +333,8 @@ class Methods:
             return {"found": False, "note": "No article with this DOI here: take one from the list of methods."}
         article, doi, title, abstract, free, whole, page = found
         if part == 1:
-            self.needs[article] = need
-        need = self.needs.get(article, need)
+            self.needs[article] = [need, *(n for n in self.needs.get(article, []) if n != need)][:READINGS]
+        need = self._followed(article, need)
         out = {"found": True} | self._credit(article)
         if article in self.with_text:
             return out | self._text(article, title, need, part, size)
@@ -353,6 +354,11 @@ class Methods:
         cards, more = self._cards(article, need, part, size - weight(abstract))
         return out | {"note": " ".join(note + more), "text": None, "abstract": abstract, "cards": cards}
 
+    def _followed(self, article: int, need: str) -> str:
+        """The need of the reading that this part continues: the one that shares the most words with it, or the last one."""
+        asked = set(words(need))
+        return max(self.needs.get(article, [need]), key=lambda first: len(asked & set(words(first))))
+
     def _text(self, article: int, title: str, need: str, part: int, size: int) -> dict:
         """The whole text of an article, or one part of it."""
         shown = [f"[{heading or 'untitled'}]\n{text}" for heading, text in self.db.execute("select heading, text from passage where article = ? order by id", (article,))]
@@ -366,7 +372,7 @@ class Methods:
         parts = portions([weight(s) + around for s in shown], sorted(once.values(), key=lambda i: -points[i]), room)
         if not 1 <= part <= len(parts):
             return {"note": f"This article has {len(parts)} parts.", "whole": False, "text": None}
-        note = f"{FIT} {said(part, parts, len(once), 'passages', self.needs.get(article))} {GAP} marks what is left out. {EXTRACTED}"
+        note = f"{FIT} {said(part, parts, len(once), 'passages', need if article in self.needs else None)} {GAP} marks what is left out. {EXTRACTED}"
         return {"note": note, "whole": False, "text": head + joined(shown, sorted(parts[part - 1]))}
 
     def _cards(self, article: int, need: str, part: int, size: int) -> tuple[list[dict], list[str]]:
@@ -379,4 +385,4 @@ class Methods:
         if not 1 <= part <= len(parts):
             return [], [f"Its cards come in {len(parts)} parts."]
         alone = len(parts) == 1 and len(parts[0]) == len(cards)
-        return [cards[i] for i in parts[part - 1]], [] if alone else [said(part, parts, len(cards), "cards", self.needs.get(article))]
+        return [cards[i] for i in parts[part - 1]], [] if alone else [said(part, parts, len(cards), "cards", need if article in self.needs else None)]
