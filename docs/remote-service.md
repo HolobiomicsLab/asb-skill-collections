@@ -1,6 +1,6 @@
 # Query the collections from an agent: the remote ASB service
 
-The ten current collections can be searched and read from an agent without installing anything. A read-only
+The current releases of the ten collections can be searched and read from an agent without installing anything. A read-only
 service that speaks the Model Context Protocol (MCP) is online at:
 
 ```
@@ -39,7 +39,7 @@ claude mcp add --transport http asb https://holobiomicslab.cnrs.fr/asb/mcp.php
 claude mcp get asb
 ```
 
-**Any client configured by a JSON file** (the key names vary by client; this is the usual shape):
+The same server, declared in the project file `.mcp.json` that Claude Code reads:
 
 ```json
 {
@@ -52,6 +52,11 @@ claude mcp get asb
 }
 ```
 
+**Other clients.** Any MCP client that can reach a remote server over Streamable HTTP works: declare a remote
+(HTTP) server with the address above and no authentication. The name of the configuration file and of its keys
+depends on the client; its documentation gives them. A client that only starts local servers (stdio), or that
+only knows the older HTTP+SSE transport, cannot connect to this address directly.
+
 Then give the agent a task, for example:
 
 > Use ASB to find a method for filtering blank signals in metabolomics. Compare the records linked to the same
@@ -60,13 +65,17 @@ Then give the agent a task, for example:
 > invent a threshold.
 
 A client that was connected to an earlier version of the service must reconnect to see the current tools.
-Clients that support the Skills over MCP extension also discover an optional guide named `asb-catalogue`; the
-five tools work without it.
+The service identifies itself as `asb-catalogue`. Clients that support the Skills over MCP extension also
+discover an optional guide of the same name; the five tools work without it.
 
 ## What the service serves
 
 The service reads one frozen snapshot of the current release of each collection. The snapshot is identified by
 `snapshot_sha256` in every answer.
+
+A **record** is one skill of a release: one `SKILL.md` file, called a leaf in the repositories. The service
+serves skills only. The software-tool records and the composite workflows of a release are not served as
+records; software appears as the names that a skill mentions.
 
 | Collection | Release | Records in the release | Served | Full text readable | Metadata only | Not indexed |
 |---|---|---:|---:|---:|---:|---:|
@@ -86,16 +95,21 @@ Three states, and what they mean:
 
 - **Full text readable.** `read_skill` returns the `SKILL.md` of the record, byte for byte as released.
 - **Metadata only.** The record is found and described, with its paper DOI and a link to the released file
-  pinned to a commit, but the service does not hand out its text. The screens that decide this are
-  conservative: an unresolved reuse condition, a bibliographic check in progress, a filtered summary, or a
-  precautionary review. A record in this state is not thereby wrong, and the released file stays available in
-  its repository and on Zenodo.
+  pinned to a commit, but the service does not hand out its text. The service hands out a text only when the
+  reuse terms of its source are established as permissive, when the bibliographic record of its paper raised no
+  pending check, and when automatic screens of the text raised no flag. These screens err on the side of
+  withholding, and they are applied per snapshot: a record can become readable in a later one. A record in this
+  state is not thereby wrong, and the released file stays available in its repository and on Zenodo.
 - **Not indexed.** The record is left out of the snapshot, mostly because its link between paper and code is
   under review.
 
 A readable text is no proof of scientific validity. The records are drafted with AI assistance and human review
-is not guaranteed: check each step against the cited paper and its code before you apply it. Earlier releases of
-a collection are not served; they remain in the domain repositories and on Zenodo.
+is not guaranteed: check each step against the cited paper and its code before you apply it.
+
+Earlier releases of a collection are not served; they remain in the domain repositories and on Zenodo. When a
+collection publishes a new release, the service moves to a new snapshot: `snapshot_sha256` changes, and the
+identifiers of the earlier version stop being served. The `source` link of a record, pinned to a commit, keeps
+working.
 
 ## The five tools
 
@@ -167,9 +181,9 @@ Each step below was run against the service on 2027-01-01.
 
 ## One query per collection
 
-These are the arguments of `search_skills`, with the number of records each returned on 2027-01-01.
+These are the arguments of `search_skills`, with the number of matching records (`total`) that each answer reported on 2027-01-01.
 
-| Collection | Arguments | Records found |
+| Collection | Arguments | Matching records |
 |---|---|---:|
 | metabolomics | `{"goal": "blank signal filtering", "domain": "metabolomics", "limit": 3}` | 1 |
 | transcriptomics | `{"goal": "differential expression", "domain": "transcriptomics", "limit": 3}` | 349 |
@@ -182,11 +196,11 @@ These are the arguments of `search_skills`, with the number of records each retu
 | agentic-ai | `{"goal": "model evaluation", "domain": "agentic-ai", "limit": 3}` | 5 |
 | proteomics | `{"goal": "data quality", "domain": "proteomics", "limit": 3}` | 1 |
 
-`total` counts every match; `limit` caps how many are returned.
+`total` counts every match; `limit` caps how many of them the answer lists.
 
 ## Searching well
 
-The search matches words against the metadata of the records. It does not interpret a sentence.
+The search matches the words of the goal against the metadata of the records. It does not understand a sentence; it only recognises two kinds of wording, exclusions and conditions, and sets them aside (below).
 
 - **Keep the goal short and positive**: an operation and its object, such as `peak calling` or
   `variant calling`. A record is returned only when all the words of the goal match.
@@ -201,8 +215,9 @@ The search matches words against the metadata of the records. It does not interp
 - **Keep conditions out of the goal too.** A goal that states a condition or a threshold (`if batch effect`,
   `threshold below 0.05`) is answered with `mode` set to `verify_conditions`: no strict match is shown, because
   the service cannot check the condition; with `include_partial` the partial matches are listed.
-- **English works best.** Simple French goals are accepted (`filtrer les signaux du blanc` finds the record of
-  the journey above).
+- **English works best.** A small built-in lexicon maps common French method terms to their English form:
+  on 2027-01-01, `filtrer les signaux du blanc` found the record of the journey above. A French goal outside
+  that lexicon may find nothing.
 - **A goal can also be an exact identifier**: a paper DOI (`10.1007/s00216-021-03392-7` returns the 31 records
   drawn from that paper), an EDAM IRI (`http://edamontology.org/operation_3695`), a software name as the
   records mention it (`MZmine`), a record slug or a record URN. The answer says how the goal was read in `mode`.
@@ -250,6 +265,7 @@ Cite the collection by its version DOI, and the source paper of each record you 
 | `Check arguments or choose an available record.` | An argument is missing, misspelt or outside its allowed values, or the record does not exist in the snapshot | Compare with the tables above; take `uri` from a fresh `search_skills` answer |
 | `total` is 0 | No record matches all the words of the goal, or the goal carries an exclusion or a condition (`mode` says which) | See [Searching well](#searching-well) |
 | `direct_read.available` is `false` | The record is served as metadata only | Follow `source` to the released file in its repository |
+| The client cannot connect at all | It only starts local servers, or only knows the older HTTP+SSE transport | Use a client that reaches remote servers over Streamable HTTP |
 | The tools of an earlier version are still listed | The client cached the previous tool list | Remove the server from the client and add it again |
 
 If the service itself fails, open a

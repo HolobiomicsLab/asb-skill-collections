@@ -92,7 +92,7 @@ claude mcp add --transport http asb https://holobiomicslab.cnrs.fr/asb/mcp.php
 ```
 
 The service serves 35,403 of the 35,868 records of the ten releases. 25,965 of them can be read in full; the
-others are described, with a link to their released file pinned to a commit. Five read-only tools search by
+other 9,438 are described, with a link to their released file pinned to a commit. Five read-only tools search by
 task, paper DOI, EDAM term or software name, compare the records that share a task, and read a record against
 its file digest. Nothing is installed or executed, and the service collects neither usage statistics nor
 feedback. [Connection, tools, limits and one verified query per collection](docs/remote-service.md). To browse
