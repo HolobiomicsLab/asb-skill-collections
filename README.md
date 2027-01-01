@@ -423,6 +423,8 @@ carries them into the domain repository.
 
 - **The four routes above** are described, with what happens next, in
   [CONTRIBUTING.md](.github/CONTRIBUTING.md#four-routes).
+- **Arriving from the remote service?** [Report a problem with a record](docs/report-a-record.md) is the short
+  path, and [What changes a record](docs/what-changes-a-record.md) says how a report is read.
 - **Propose or annotate a paper, a collection or a workflow:**
   [CONTRIBUTING.md](.github/CONTRIBUTING.md#propose-or-annotate-a-paper).
 - **Add papers to a collection.** See the contributor proposal rail and the
