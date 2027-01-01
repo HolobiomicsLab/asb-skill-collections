@@ -14,10 +14,10 @@ call them private were written while they were.
 
 Surveyed from outside, with read-only calls, on 2027-01-01.
 
-- The remote MCP service `asb-catalogue` 0.3.0 has been online at `https://holobiomicslab.cnrs.fr/asb/mcp.php`
-  since 2026-12-30. It serves one frozen snapshot of the current release of each of the ten collections: 35,403
+- The remote MCP service `asb-catalogue` has been online at `https://holobiomicslab.cnrs.fr/asb/mcp.php`
+  since 2026-12-30, in version 0.4.0 since 2027-01-01. It serves one frozen snapshot of the current release of each of the ten collections: 35,403
   of their 35,868 records, of which 25,965 can be read in full and 9,438 are served as metadata only; 465 records
-  are not indexed. It exposes five read-only tools and speaks protocol version `2025-11-25`.
+  are not indexed. It exposes five read-only tools and speaks protocol versions `2025-11-25`, `2025-06-18` and `2026-07-28`.
 - 75 calls in two runs (one journey per collection, then the published example of each collection) returned no transport error; the median answer took under 0.1 s. One query per collection
   returned records in the ten collections, and the text returned by `read_skill` had the digest announced by
   `get_skill` in the six collections where the first record found was readable. For one record the digest was

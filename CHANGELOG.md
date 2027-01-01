@@ -35,6 +35,7 @@ This repository records two release surfaces, each noted per release:
 
 ### Added
 
+- `docs/remote-service.md`: version 0.4.0 of the remote service, online since 2027-01-01 with the same snapshot: what an empty search now says, readability in each search result, the `cite` and `report` fields of a record, the argument errors, the `2025-06-18` revision and the text returned to a browser.
 - `docs/remote-service.md`: the version history of the remote service and the approval step of a server declared in a Claude Code project file.
 - `docs/remote-service.md`: the six records served under source review (`direct_read.reason` is `source_review`).
 - `docs/remote-service.md`: the two protocol revisions served, what the rate limiter keeps on disk, and what to do with a record under source review.
