@@ -7,11 +7,11 @@ service that speaks the Model Context Protocol (MCP) is online at:
 https://holobiomicslab.cnrs.fr/asb/mcp.php
 ```
 
-It needs no key and no account. It answers MCP clients over HTTP POST; opened in a browser it returns an empty
-`405` response, which is expected. To browse by hand, use the
+It needs no key and no account. It answers MCP clients over HTTP POST; opened in a browser it answers `405`
+with a few lines of text that say what the address is, which is expected. To browse by hand, use the
 [collection directory](https://holobiomicslab.cnrs.fr/asb/collections/) (English and French).
 
-This page describes service version `0.3.0`, online since 2026-12-30, as surveyed on 2027-01-01. The service is
+This page describes service version `0.4.0`, online since 2027-01-01, as surveyed on that day. The service is
 distinct from `asb-mcp`, the local server that ships with the tooling of this repository and reads a collection
 on your own disk.
 
@@ -154,7 +154,10 @@ Each step below was run against the service on 2027-01-01.
    ```
 
    The answer gives the paper DOI (`10.1007/s00216-021-03392-7`), the collection DOI, the release and commit,
-   the licence, the link to the released file, its `sha256`, and `direct_read.available`.
+   the licence, the link to the released file, its `sha256`, and `direct_read.available`. It also carries
+   `cite`, what to cite for the method and for the collection, and `report`, where a person can report a
+   problem with the record (see [Citing what you use](#citing-what-you-use) and
+   [What is sent, what is kept](#what-is-sent-what-is-kept)).
 
 3. Compare with `neighbors`, same argument. It lists the records that share a task with this one. Sharing a
    task does not make two records equivalent: they may play different parts in an analysis.
@@ -213,10 +216,14 @@ The search matches the words of the goal against the metadata of the records. It
 
 - **Keep the goal short and positive**: an operation and its object, such as `peak calling` or
   `variant calling`. A record is returned only when all the words of the goal match.
-- **When nothing matches, the answer is an empty list with `total` at 0 and `mode` at `keywords`.** Shorten the goal, or send it again
-  with `"include_partial": true`: records that match some of the words then come back in `partial_results`.
-  For example `{"goal": "evaluate an agent on a benchmark", "domain": "agentic-ai"}` returns nothing, and the
-  same goal with `include_partial` returns five partial matches.
+- **When nothing matches, the answer is an empty list with `total` at 0 and `mode` at `keywords`.** It also
+  says how many records match most of the words (`partial_total`) and what to try, in `guidance`. Shorten the
+  goal, or send it again with `"include_partial": true`: records that match some of the words then come back
+  in `partial_results`. For example `{"goal": "evaluate an agent on a benchmark", "domain": "agentic-ai"}`
+  returns no record and a `partial_total` of 5, and the same goal with `include_partial` lists those five.
+- **Each result says whether its text can be read.** `direct_read.available` is `true` for a readable record;
+  when it is `false`, `direct_read.reason` is `metadata_only` or `source_review`. Choose among the readable
+  results when you need the procedure itself, without opening each record first.
 - **Keep exclusions out of the goal.** A goal that contains an exclusion (`without`, `not`, `exclude`, `sans`) is
   not searched: the answer has `mode` set to `clarify_exclusion`, no record, and a `guidance` sentence that asks
   for the positive operation alone. Search `peak calling`, and carry "without control" as a condition to check
@@ -243,7 +250,7 @@ The search matches the words of the goal against the metadata of the records. It
 | Request body | 16,384 bytes |
 | Answer | 65,536 bytes |
 | Records per answer | 1 to 8 |
-| Protocol revisions | `2025-11-25`, with a session opened by `initialize`; `2026-07-28`, with stateless requests that carry their own metadata |
+| Protocol revisions | `2025-11-25` and `2025-06-18`, with a session opened by `initialize`; `2026-07-28`, with stateless requests that carry their own metadata |
 
 Above a rate limit the service answers `429` with a `Retry-After` header.
 
@@ -256,11 +263,17 @@ Above a rate limit the service answers `429` with a `Retry-After` header.
   request of a new minute. It stores neither the address nor the query. The hosting provider keeps its own standard web access logs, as for any web page.
 - The service collects no usage statistics and no feedback. It creates no issue and changes no record. To
   report a defect or propose something, use the [four routes of the registry](../README.md#report-request-propose).
+- The `report` field of a record is an address and four public identifiers, nothing more: the address of the
+  public feedback form of the registry, and the record, release, commit and digest to quote there. The
+  service receives nothing. A person posts the report from their own account, and an agent should offer it
+  once, after the task, only for a reproducible problem with a public source.
 
 ## Citing what you use
 
 Cite the collection by its version DOI, and the source paper of each record you use. `get_skill` returns both:
-`provenance.collection_doi` and `doi`. The version DOIs of the ten releases are in the
+`provenance.collection_doi` and `doi`. `get_skill` and `read_skill` also return them ready to use in `cite`:
+`cite.method` lists the article DOIs of the method, and `cite.collection` is one sentence for the release.
+The collection DOI identifies the whole release: never give it as the DOI of one method. The version DOIs of the ten releases are in the
 [release table](../README.md#releases) and in [`collections.yaml`](../collections.yaml).
 
 ## Version history
@@ -269,6 +282,7 @@ The version is the one the service announces in `serverInfo` when a client conne
 
 | Version | Online since | What it serves |
 |---|---|---|
+| 0.4.0 | 2027-01-01 | The same snapshot, records, identifiers and digests as 0.3.0. An empty search says how many records nearly match and what to try; each search result says whether its text can be read; a record says how to cite it and where to report a problem; an argument error names the argument; the session path also accepts `2025-06-18`; a browser gets a short text with the `405`. |
 | 0.3.0 | 2026-12-30 | The current releases of the ten collections: 35,403 records, 25,965 of them readable in full. Five tools. |
 | 0.2.0 | 2026-12-28 | Metabolomics and transcriptomics only: 22,771 records, 21,055 of them readable in full. |
 
@@ -280,11 +294,13 @@ depend on the version of the service; they change only when a collection publish
 
 | What you see | Cause | What to do |
 |---|---|---|
-| Empty page or `405` in a browser | The address accepts POST from MCP clients only | Add it to an MCP client, or browse the [directory](https://holobiomicslab.cnrs.fr/asb/collections/) |
-| `Unsupported protocol version` | The request header announces a revision the service does not serve | Update the client. On the session path the service answers `initialize` with `2025-11-25` and expects that revision afterwards; the other revision served is `2026-07-28` |
+| A few lines of text and `405` in a browser | The address accepts POST from MCP clients only | Add it to an MCP client, or browse the [directory](https://holobiomicslab.cnrs.fr/asb/collections/) |
+| `Unsupported protocol version` | The request header announces a revision the service does not serve | Update the client. On the session path the service answers `initialize` with the revision the client offers when it is `2025-11-25` or `2025-06-18`, and expects that revision afterwards; the other revision served is `2026-07-28` |
 | `406` or `415` | A hand-written request lacks `Accept: application/json, text/event-stream` or `Content-Type: application/json` | Send both headers |
 | `429` | Rate limit reached | Wait for the delay given in `Retry-After` |
-| `Check arguments or choose an available record.` | An argument is missing, misspelt or outside its allowed values, or the record does not exist in the snapshot | Compare with the tables above; take `uri` from a fresh `search_skills` answer |
+| `Unknown argument`, `Missing argument`, `Wrong type for`, `limit must be between 1 and 8`, `Unknown domain` | The message names the argument at fault and, where it helps, the accepted names or values | Compare with the tables above |
+| `No record has this identifier in the current snapshot.` | The identifier is misspelt, or carries the version of an earlier release | Take `uri` from a fresh `search_skills` answer |
+| `Check arguments or choose an available record.` | The digest passed as `expected_sha256` is not the one of the file, the text of the record cannot be read, or a `sparql` query is outside the accepted subset | Take `sha256` from a fresh `get_skill` answer; check `direct_read.available` before `read_skill` |
 | `total` is 0 | No record matches all the words of the goal, or the goal carries an exclusion or a condition (`mode` says which) | See [Searching well](#searching-well) |
 | `direct_read.available` is `false` | The record is served as metadata only, or is under source review (`reason` says which) | For `metadata_only`, follow `source` to the released file in its repository. For `source_review` no file link is given: read the cited article |
 | The client cannot connect at all | It only starts local servers, or only knows the older HTTP+SSE transport | Use a client that reaches remote servers over Streamable HTTP |
