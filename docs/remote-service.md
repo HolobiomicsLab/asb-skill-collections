@@ -26,6 +26,7 @@ on your own disk.
 - [Limits](#limits)
 - [What is sent, what is kept](#what-is-sent-what-is-kept)
 - [Citing what you use](#citing-what-you-use)
+- [Version history](#version-history)
 - [Troubleshooting](#troubleshooting)
 
 ## Connect
@@ -51,6 +52,9 @@ The same server, declared in the project file `.mcp.json` that Claude Code reads
   }
 }
 ```
+
+Declared in the project file, the server waits for your approval: Claude Code asks the first time a session
+starts in that project, and `claude mcp list` shows it as pending until then.
 
 **Other clients.** Any MCP client that can reach a remote server over Streamable HTTP works: declare a remote
 (HTTP) server with the address above and no authentication. The name of the configuration file and of its keys
@@ -253,6 +257,19 @@ Above a rate limit the service answers `429` with a `Retry-After` header.
 Cite the collection by its version DOI, and the source paper of each record you use. `get_skill` returns both:
 `provenance.collection_doi` and `doi`. The version DOIs of the ten releases are in the
 [release table](../README.md#releases) and in [`collections.yaml`](../collections.yaml).
+
+## Version history
+
+The version is the one the service announces in `serverInfo` when a client connects.
+
+| Version | Online since | What it serves |
+|---|---|---|
+| 0.3.0 | 2026-12-30 | The current releases of the ten collections: 35,403 records, 25,965 of them readable in full. Five tools. |
+| 0.2.0 | 2026-12-28 | Metabolomics and transcriptomics only: 22,771 records, 21,055 of them readable in full. |
+
+A new version replaces the previous one at the same address. A client that stays connected across the change
+keeps the tool list it had: reconnect it. The identifiers of the records and the digests of their files do not
+depend on the version of the service; they change only when a collection publishes a new release.
 
 ## Troubleshooting
 
