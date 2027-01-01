@@ -104,6 +104,10 @@ Three states, and what they mean:
   pending check, and when automatic screens of the text raised no flag. These screens err on the side of
   withholding, and they are applied per snapshot: a record can become readable in a later one. A record in this
   state is not thereby wrong, and the released file stays available in its repository and on Zenodo.
+  Six of these records, in metabolomics and transcriptomics, are under source review: the service gives their
+  identifier, title, citations and digest, but neither a summary nor the link to the released file, and
+  `direct_read.reason` is `source_review` instead of `metadata_only`. Read the cited article before concluding
+  anything from such a record.
 - **Not indexed.** The record is left out of the snapshot, mostly because its link between paper and code is
   under review.
 
