@@ -37,6 +37,7 @@ This repository records two release surfaces, each noted per release:
 
 - `docs/remote-service.md`: the version history of the remote service and the approval step of a server declared in a Claude Code project file.
 - `docs/remote-service.md`: the six records served under source review (`direct_read.reason` is `source_review`).
+- `docs/remote-service.md`: the two protocol revisions served, what the rate limiter keeps on disk, and what to do with a record under source review.
 - Documentation of the remote read-only MCP service that has served the ten current releases since 2026-12-30:
   `docs/remote-service.md` (connection, the five tools, limits, one verified query per collection, troubleshooting),
   a section in the README, `AGENTS.md` and `CLAUDE.md`, and a dated entry in `docs/STATUS.md`. The README status now

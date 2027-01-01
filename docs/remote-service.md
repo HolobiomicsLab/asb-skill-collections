@@ -56,8 +56,9 @@ The same server, declared in the project file `.mcp.json` that Claude Code reads
 Declared in the project file, the server waits for your approval: Claude Code asks the first time a session
 starts in that project, and `claude mcp list` shows it as pending until then.
 
-**Other clients.** Any MCP client that can reach a remote server over Streamable HTTP works: declare a remote
-(HTTP) server with the address above and no authentication. The name of the configuration file and of its keys
+**Other clients.** An MCP client that reaches remote servers over Streamable HTTP and speaks one of the protocol
+revisions below should be able to connect; for this guide only Claude Code was checked. Declare a remote (HTTP)
+server with the address above and no authentication. The name of the configuration file and of its keys
 depends on the client; its documentation gives them. A client that only starts local servers (stdio), or that
 only knows the older HTTP+SSE transport, cannot connect to this address directly.
 
@@ -242,7 +243,7 @@ The search matches the words of the goal against the metadata of the records. It
 | Request body | 16,384 bytes |
 | Answer | 65,536 bytes |
 | Records per answer | 1 to 8 |
-| Protocol version | `2025-11-25` |
+| Protocol revisions | `2025-11-25`, with a session opened by `initialize`; `2026-07-28`, with stateless requests that carry their own metadata |
 
 Above a rate limit the service answers `429` with a `Retry-After` header.
 
@@ -250,9 +251,9 @@ Above a rate limit the service answers `429` with a `Retry-After` header.
 
 - A query carries what your agent puts in the arguments: a goal, a domain, an identifier. Send public method
   terms and identifiers only. Keep sample names, patient data and unpublished results out of the goal.
-- The service code writes no log of queries. Its rate limiter keeps, for the current minute only, a count per
-  keyed hash of the client address, with a key that changes every minute; it stores neither the address nor the
-  query. The hosting provider keeps its own standard web access logs, as for any web page.
+- The service code writes no log of queries. Its rate limiter keeps one small file with a count per keyed hash
+  of the client address. The file stays on disk between requests and is reset, with a new key, at the first
+  request of a new minute. It stores neither the address nor the query. The hosting provider keeps its own standard web access logs, as for any web page.
 - The service collects no usage statistics and no feedback. It creates no issue and changes no record. To
   report a defect or propose something, use the [four routes of the registry](../README.md#report-request-propose).
 
@@ -280,12 +281,12 @@ depend on the version of the service; they change only when a collection publish
 | What you see | Cause | What to do |
 |---|---|---|
 | Empty page or `405` in a browser | The address accepts POST from MCP clients only | Add it to an MCP client, or browse the [directory](https://holobiomicslab.cnrs.fr/asb/collections/) |
-| `Unsupported protocol version` | The client announced a protocol version other than `2025-11-25` in its request header | Update the client; the service answers `initialize` with `2025-11-25` and expects that version afterwards |
+| `Unsupported protocol version` | The request header announces a revision the service does not serve | Update the client. On the session path the service answers `initialize` with `2025-11-25` and expects that revision afterwards; the other revision served is `2026-07-28` |
 | `406` or `415` | A hand-written request lacks `Accept: application/json, text/event-stream` or `Content-Type: application/json` | Send both headers |
 | `429` | Rate limit reached | Wait for the delay given in `Retry-After` |
 | `Check arguments or choose an available record.` | An argument is missing, misspelt or outside its allowed values, or the record does not exist in the snapshot | Compare with the tables above; take `uri` from a fresh `search_skills` answer |
 | `total` is 0 | No record matches all the words of the goal, or the goal carries an exclusion or a condition (`mode` says which) | See [Searching well](#searching-well) |
-| `direct_read.available` is `false` | The record is served as metadata only | Follow `source` to the released file in its repository |
+| `direct_read.available` is `false` | The record is served as metadata only, or is under source review (`reason` says which) | For `metadata_only`, follow `source` to the released file in its repository. For `source_review` no file link is given: read the cited article |
 | The client cannot connect at all | It only starts local servers, or only knows the older HTTP+SSE transport | Use a client that reaches remote servers over Streamable HTTP |
 | The tools of an earlier version are still listed | The client cached the previous tool list | Remove the server from the client and add it again |
 
