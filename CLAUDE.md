@@ -24,6 +24,13 @@ One skill is advertised, the router `metabolomics-router` at
 `skills/_router/SKILL.md`. The corpus ships beside it as data (`leaves/`,
 indexes, `tools/`, `workflows/`) and is read on demand.
 
+## Query without installing
+
+A read-only MCP service serves the ten current releases at `https://holobiomicslab.cnrs.fr/asb/mcp.php`
+(`claude mcp add --transport http asb https://holobiomicslab.cnrs.fr/asb/mcp.php`). Its five tools, limits and
+a verified example per collection are in [`docs/remote-service.md`](docs/remote-service.md). It is distinct from
+the local `asb-mcp` server of this repository's tooling.
+
 ## Use
 
 Search, apply, ground. Full protocol in [`AGENTS.md`](AGENTS.md) and

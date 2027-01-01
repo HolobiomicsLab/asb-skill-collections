@@ -24,7 +24,7 @@ Search first for the error message; if an issue already describes it, comment th
 - `gates`: the release gates and checks
 - `other`: anything else
 
-**Collection:** <!-- e.g. metabolomics/v3, if one is concerned -->  ·  **Release:** <!-- e.g. metabolomics-v3.0.2 -->
+**Collection:** <!-- e.g. metabolomics/v3, if one is concerned -->  ·  **Release:** <!-- e.g. metabolomics-v3.1.1 -->
 
 ### What was run
 

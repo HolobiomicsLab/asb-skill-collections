@@ -82,6 +82,22 @@ collection and the v2-derived technique packs from that domain repository.
   <img src="assets/asb-overview.png" alt="ASB pipeline from research papers to skills, tools and planned evaluation definitions, with a feedback loop defined by the domain community" width="640">
 </p>
 
+## Query without installing
+
+The ten current releases can be searched and read from an agent with no installation, through a read-only
+service that speaks the Model Context Protocol (MCP), online since 2026-12-30:
+
+```bash
+claude mcp add --transport http asb https://holobiomicslab.cnrs.fr/asb/mcp.php
+```
+
+The service serves 35,403 of the 35,868 records of the ten releases. 25,965 of them can be read in full; the
+others are described, with a link to their released file pinned to a commit. Five read-only tools search by
+task, paper DOI, EDAM term or software name, compare the records that share a task, and read a record against
+its file digest. Nothing is installed or executed, and the service collects neither usage statistics nor
+feedback. [Connection, tools, limits and one verified query per collection](docs/remote-service.md). To browse
+by hand, open the [collection directory](https://holobiomicslab.cnrs.fr/asb/collections/) (English and French).
+
 ## Install
 
 **Claude Code** (plugin marketplace):
@@ -424,9 +440,10 @@ carries them into the domain repository.
 
 ## Status
 
+- Online since 2026-12-30: the remote read-only MCP service for the ten current releases ([docs/remote-service.md](docs/remote-service.md)) and the collection directory at [holobiomicslab.cnrs.fr/asb](https://holobiomicslab.cnrs.fr/asb/collections/). The search box of that site covers metabolomics and transcriptomics; the service covers the ten.
 - Step 2 of the per-domain split is complete: this master is the registry and tooling repository; released content is in the domain repositories.
 - The marketplace installs were measured again on 2026-11-15 on the ten current releases; the managed-install measurements predate the new marketplace sources. See [docs/STATUS.md](docs/STATUS.md) for their scope and dates.
-- Pending or experimental: the eight packs (v2-derived; they install, one was exercised in a session), the web UI, runtime adapters other than `agents`, the MCP server. Not yet published: PyPI and the dataset mirror. The build-capsules records are deposited on Zenodo, one per domain (DOIs in the collections table and under `capsules` in `collections.yaml`). The evaluation material is definitions only: no validated benchmark, reference results or agent-performance leaderboard exists. The [documentation site](https://holobiomicslab.github.io/asb-skill-collections/) is live.
+- Pending or experimental: the eight packs (v2-derived; they install, one was exercised in a session), the web UI, runtime adapters other than `agents`, the local `asb-mcp` server of this repository's tooling. Not yet published: PyPI and the dataset mirror. The build-capsules records are deposited on Zenodo, one per domain (DOIs in the collections table and under `capsules` in `collections.yaml`). The evaluation material is definitions only: no validated benchmark, reference results or agent-performance leaderboard exists. The [documentation site](https://holobiomicslab.github.io/asb-skill-collections/) is live.
 - The `w3id.org/holobiomicslab/` and `w3id.org/asb` identifiers resolve. Dates, measurements and detail per surface: [docs/STATUS.md](docs/STATUS.md).
 
 ## Acknowledgements
