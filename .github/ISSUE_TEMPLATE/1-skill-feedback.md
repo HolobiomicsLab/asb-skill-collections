@@ -32,7 +32,7 @@ issue are worth more to a maintainer, and to you, than ten separate issues.
 
 **Target:** <!-- the skill slug, as the search printed it -->
 
-**Collection:** <!-- e.g. metabolomics/v3 -->  ·  **Release:** <!-- e.g. metabolomics-v3.0.2 -->
+**Collection:** <!-- e.g. metabolomics/v3 -->  ·  **Release:** <!-- e.g. metabolomics-v3.1.1 -->
 
 **Fingerprint:** <!-- from the helper; lets other reporters find this issue -->
 

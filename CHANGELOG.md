@@ -34,6 +34,10 @@ This repository records two release surfaces, each noted per release:
   index, the catalogue and the marketplace pins follow them.
 
 ### Added
+- Documentation of the remote read-only MCP service that has served the ten current releases since 2026-12-30:
+  `docs/remote-service.md` (connection, the five tools, limits, one verified query per collection, troubleshooting),
+  a section in the README, `AGENTS.md` and `CLAUDE.md`, and a dated entry in `docs/STATUS.md`. The README status now
+  names the local `asb-mcp` server separately from the remote service.
 - `asb-mcp` can propose published methods for a whole task and give the text of their articles, with the tools
   `find_methods` and `read_method`. Both need an index of methods, named by `ASB_METHODS_INDEX`. None is published yet:
   `docs/methods-index.md` says how to build one. Without it the server is unchanged.

@@ -10,6 +10,26 @@ repositories. `collections.yaml` pins repository, commit and tree digest for
 each published release. The domain repositories are public; entries below that
 call them private were written while they were.
 
+## Update on 2027-01-01
+
+Surveyed from outside, with read-only calls, on 2027-01-01.
+
+- The remote MCP service `asb-catalogue` 0.3.0 has been online at `https://holobiomicslab.cnrs.fr/asb/mcp.php`
+  since 2026-12-30. It serves one frozen snapshot of the current release of each of the ten collections: 35,403
+  of their 35,868 records, of which 25,965 can be read in full and 9,438 are served as metadata only; 465 records
+  are not indexed. It exposes five read-only tools and speaks protocol version `2025-11-25`.
+- 75 calls in two runs (one journey per collection, then the published example of each collection) returned no transport error; the median answer took under 0.1 s. One query per collection
+  returned records in the ten collections, and the text returned by `read_skill` had the digest announced by
+  `get_skill` in the six collections where the first record found was readable. For one record the digest was
+  also compared with the released file at its pinned commit, and they agree.
+- The search box of the site at `holobiomicslab.cnrs.fr/asb` covers metabolomics and transcriptomics; the other
+  eight collections are reached through the service and their page in the collection directory.
+- The service collects no usage statistics and no feedback. The opt-in telemetry design of
+  [design/skill-load-telemetry.md](design/skill-load-telemetry.md) stays deferred.
+- The local `asb-mcp` server of this repository's tooling is a different program and stays experimental.
+
+Guide: [remote-service.md](remote-service.md).
+
 ## Update on 2026-11-16
 
 Measured in isolated configuration directories, with evidence kept by the maintainers.
@@ -139,7 +159,8 @@ Two kinds of historical entry appear below.
 | Marketplace install of the nine initial domains released on 2026-11-09 | verified at CLI level with repository access; in a session the router was exercised on collections loaded with `--plugin-dir`, not on a marketplace install; these checks predate the current patch versions | measured 2026-11-10: Claude Code 2.1.319 (`claude plugin install <domain>@asb-skill-collections`, nine exit 0, installed commit equal to the then-current registry commit) and Codex CLI 0.154.0 (`codex plugin add <domain>@asb-skill-collections`, nine exit 0); the `metabolomics` entry at `metabolomics-v3.0.1` was not re-installed |
 | Web UI uploads | experimental, not verified end to end | not exercised |
 | Runtime adapters other than `agents` | experimental | not launched |
-| MCP server | pending current verification | pinned release audit; no date stated |
+| Local `asb-mcp` server | pending current verification | pinned release audit; no date stated |
+| Remote MCP service | online since 2026-12-30 | surveyed on 2027-01-01; see the update of that date |
 | PyPI | not published, by design in v0 | n/a |
 | Documentation site (GitHub Pages) | HTTP 200 for the site root and `search.html`; not enabled at the earlier measurement | recorded external check, 2026-11-10 |
 | HuggingFace mirror and leaderboard | planned, not yet live | n/a |
