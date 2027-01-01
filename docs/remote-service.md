@@ -266,7 +266,8 @@ Above a rate limit the service answers `429` with a `Retry-After` header.
 - The `report` field of a record is an address and four public identifiers, nothing more: the address of the
   public feedback form of the registry, and the record, release, commit and digest to quote there. The
   service receives nothing. A person posts the report from their own account, and an agent should offer it
-  once, after the task, only for a reproducible problem with a public source.
+  once, after the task, only for a reproducible problem with a public source. The short path is in
+  [Report a problem with a record](report-a-record.md).
 
 ## Citing what you use
 
