@@ -417,7 +417,8 @@ Met a problem while using a skill? Four routes, each an issue on the
 `asbb report <route>` drafts any of the four with the collection and the skill
 filled in, redacts paths and credentials, and prints the text and a prefilled
 address; it never posts. Contributions go through issues here, and a maintainer
-carries them into the domain repository.
+carries them into the domain repository; a pull request on the domain repository
+is accepted too ([CONTRIBUTING.md](.github/CONTRIBUTING.md)).
 
 ## Contributing
 
