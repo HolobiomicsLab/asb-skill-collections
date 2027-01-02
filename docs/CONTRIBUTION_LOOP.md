@@ -29,8 +29,8 @@ collection and the skill filled in.
 
 A report drafted by a script or a form also carries `auto-report`. The kinds of
 routes 1 and 2 are one closed list: `defect`, `drift`, `enhancement`,
-`efficiency` (route 1), `gap`, `composition` (route 2). The earlier kinds are
-read as `correction` and `bug` to `defect`, `tool-update` to `drift`,
+`efficiency`, `conflict` (route 1), `gap`, `composition` (route 2). The earlier
+kinds are read as `correction` and `bug` to `defect`, `tool-update` to `drift`,
 `new-skill` to `gap`, `other` to `enhancement`. A technical fault is not a kind:
 it is route 4. GitHub applies labels from an address only for people with
 triage access; the issue template's own labels and the title prefix carry the
@@ -106,7 +106,8 @@ looks for an open issue with the same fingerprint first (close a duplicate with
   skill's source paper and the current tool, then fix the leaf in the domain
   checkout on a branch, and run the domain gates. `enhancement` and
   `efficiency`: decide whether the change belongs in the leaf, in a workflow or
-  in a better default. The fix is a skill revision: it lands on the domain
+  in a better default. `conflict`: read the paper and the code, or the two
+  skills, and state in the skill which source it follows. The fix is a skill revision: it lands on the domain
   repository's main branch, ships in the next patch or minor release of the
   collection, and the issue is closed with the release label that carries it.
   Until then the issue stays open, so the next reporter corroborates it. The

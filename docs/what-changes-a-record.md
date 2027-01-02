@@ -16,7 +16,7 @@ and its code. An observation that does not name a record can show where to look;
 
 ## Reports that name a record
 
-The six kinds are those of [`scripts/skill_feedback.py`](../scripts/skill_feedback.py).
+The seven kinds are those of [`scripts/skill_feedback.py`](../scripts/skill_feedback.py).
 
 | Kind | What it says | What it must carry | What the review does | Known bias | Before acting |
 |---|---|---|---|---|---|
@@ -24,6 +24,7 @@ The six kinds are those of [`scripts/skill_feedback.py`](../scripts/skill_feedba
 | `drift` | The tool changed and the record no longer matches it | The tool version, the command or option that is now wrong, the release note of the tool | Checks the version the paper used | Recent versions are over-represented; the paper stays true for its own | Keep what the paper states for its version, and date what is added for the newer one |
 | `enhancement` | The record works, but a step, a default or a precision is missing | The addition and its source | Checks that the addition comes from the source and not from one person's habit | A preference presented as an improvement | Ask for the source |
 | `efficiency` | The record works but costs far more than it needs to | The measure (time, memory, calls), the data, the alternative | Replays it on a public case when there is one | It depends on hardware and on data size | Two independent contexts before a recommendation is written |
+| `conflict` | The paper and its code disagree, or two records of the same paper contradict each other | The two passages with their locations: section of the paper, file and line of the code, identifiers of the records | Reads both sources and says which one the record follows | The paper and the code may describe different versions of the method | State the divergence in the record; correct a record only when the source settles it |
 | `gap` | No record covers the task | The task, what was searched, the queries that returned nothing | Looks for a source paper and proposes it | A search that requires every word produces false gaps | Check first that the record does not exist under other words |
 | `composition` | The records exist, nothing chains them | The records, their order, what was missing between them | Proposes a workflow with its conditions of validity | A chain that holds in one context may not hold in another | A second context and a counter-example |
 
