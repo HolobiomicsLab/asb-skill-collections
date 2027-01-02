@@ -84,8 +84,10 @@ the step is reproduced against the source paper and the current tool. A fix land
 collection and ships with its next release; the issue stays open until then, so that the next reporter finds
 it, and is closed with the label of the release that carries the fix.
 
-A report can also end without a change to the record; the answer then says why. No response time is promised
-at present.
+A report can also end without a change to the record; the answer then says why.
+
+Reports are triaged once a week. The aim is a first answer within ten working days. It is an aim, not a
+guarantee.
 
 ## An example followed through
 
