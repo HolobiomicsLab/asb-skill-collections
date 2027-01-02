@@ -190,6 +190,10 @@ This repository records two release surfaces, each noted per release:
   byte-identical.
 
 ### Changed
+- The `CONTRIBUTING.md` of a domain repository states the same two routes as this repository: an issue here, carried by
+  a maintainer, or a pull request on the domain repository. It sent paper proposals and content problems to the domain
+  tracker. The paper form of the domain repository is still named, as what starts the automated intake. Template
+  `scripts/templates/domain-CONTRIBUTING.md`; the ten domain repositories carry the same text.
 - Reports are triaged once a week, with a first answer aimed for within ten working days. `docs/report-a-record.md`
   said that no response time was promised; it and `docs/CONTRIBUTION_LOOP.md` now state the rhythm and the aim, which
   is not a guarantee.
