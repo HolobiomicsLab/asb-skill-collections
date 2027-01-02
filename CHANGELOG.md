@@ -190,6 +190,9 @@ This repository records two release surfaces, each noted per release:
   byte-identical.
 
 ### Changed
+- Reports are triaged once a week, with a first answer aimed for within ten working days. `docs/report-a-record.md`
+  said that no response time was promised; it and `docs/CONTRIBUTION_LOOP.md` now state the rhythm and the aim, which
+  is not a guarantee.
 - One rule for how a contribution comes in, stated the same way in `.github/CONTRIBUTING.md`, `docs/CURATION_CALL.md`
   and the README: an issue on this repository, carried by a maintainer into the domain repository, or a pull request
   on the domain repository, at the contributor's choice. The three documents gave different routes for a review

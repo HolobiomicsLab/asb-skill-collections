@@ -96,7 +96,8 @@ domain repository `asb-skills-<domain>`; for example, metabolomics v3 is in
 `asb-skills-<domain>` checkout, while this repository holds tooling, governance
 and the registry.
 
-Triage per route. Every report arrives with `needs-triage`; a maintainer
+Triage per route, once a week, with a first answer aimed for within ten working
+days (an aim, not a guarantee). Every report arrives with `needs-triage`; a maintainer
 replaces it with `triaged` once the route and the next step are settled, and
 looks for an open issue with the same fingerprint first (close a duplicate with
 `duplicate` and a link).
