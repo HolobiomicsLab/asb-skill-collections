@@ -17,6 +17,19 @@
   "name": "ASB-Skill-Collections Contributor Registry",
   "description": "ORCID-keyed registry of verified curators, their tiers, and contribution stats.",
   "version": "0.1.0",
-  "dateModified": "2026-05-25",
-  "contributors": []
+  "dateModified": "2027-01-02",
+  "contributors": [
+    {
+      "orcid": "0000-0003-4069-5575",
+      "github": "AnasBedr",
+      "name": "Anas Bedraoui",
+      "asb:tier": "reviewer",
+      "asb:total_reviews": 0,
+      "asb:external_reviews": 0,
+      "asb:self_authored_reviews": 0,
+      "asb:identity_verified_layers": ["L1", "L2"],
+      "asb:tier_since": "2027-01-02",
+      "asb:collections": ["proteomics", "transcriptomics"]
+    }
+  ]
 }
