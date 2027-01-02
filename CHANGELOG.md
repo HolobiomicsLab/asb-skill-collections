@@ -288,6 +288,12 @@ This repository records two release surfaces, each noted per release:
   commit (the `packs/` tree is byte-identical to the v3.0.0 commit).
 
 ### Fixed
+- The `Vet Curator` check no longer fails on every reviewer candidacy. Its last step pasted the report into a script,
+  where the first backtick of the report ended the text and raised a syntax error, so a candidacy whose identity
+  check passed still showed a failed check. The report is now kept in a file and read from there, and it is also
+  written to the job summary. A pull request from a fork runs with a read-only token: the comment is then skipped
+  with a warning and the report stays in the job summary. When a candidacy fails the identity check, its report is
+  still shown.
 - `asb-mcp` no longer tells an agent, and so its model provider, where the collections are on this machine.
   `list_collections` gave the folder of each collection in `dir`; that field is gone. When a file cannot be read, the
   reply says so without its path, and the path is printed on stderr. The package still finds its files the same way.
