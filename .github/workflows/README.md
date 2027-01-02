@@ -4,7 +4,7 @@
 - `pages.yml` deploys `docs-site/` to GitHub Pages after relevant changes on `main` or manual dispatch.
 - `publish-pypi.yml` builds and publishes the tooling package for package releases or a manual TestPyPI dry run.
 - `verify-supplements.yml` validates community supplement manifests, files, hashes and licence rules.
-- `vet-curator.yml` checks new curator candidacies and posts a report on their pull requests.
+- `vet-curator.yml` checks new curator candidacies and writes a report to the summary of its run. It also posts the report as a comment when the pull request comes from a branch of this repository; a pull request from a fork gets no comment.
 - `domain-gates.yml` is the reusable content pipeline called by domain repositories at a full tooling commit SHA.
 
 Released-content workflows moved to each domain repository's pipeline.

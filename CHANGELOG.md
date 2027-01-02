@@ -190,6 +190,10 @@ This repository records two release surfaces, each noted per release:
   byte-identical.
 
 ### Changed
+- The candidacy notices say where the identity report is read. `candidates/_template/README.md`,
+  `.github/CONTRIBUTING.md`, `.github/PULL_REQUEST_TEMPLATE.md` and `.github/workflows/README.md` said that the check
+  posts its report on the pull request. The report is in the summary of the `Vet Curator` run; a pull request from a
+  fork gets no comment. On a first contribution the run waits for a maintainer's approval.
 - The marketplace pins the eight metabolomics technique packs at version 0.1.1 (`asb-skills-metabolomics`
   commit `e2426a076`): their routers print the `python3` commands of the collections, which run from any
   directory. Leaves and indexes are unchanged.

@@ -39,7 +39,7 @@ it into the domain repository.
 ### For curator candidacy PRs
 - [ ] `candidates/<handle>.yaml` includes `proof_publications` (2-3 DOIs)
 - [ ] GitHub URL is added to ORCID public profile (L1 check)
-- [ ] `vet-curator.yml` CI action has run and posted a result comment
+- [ ] `vet-curator.yml` CI action has run (its report is in the summary of the run; a pull request from a fork gets no comment)
 
 ## Related issues
 

@@ -12,8 +12,12 @@ git push -u origin candidacy/<your-github-handle>
 gh pr create --title "Curator candidacy: <Your Name>" --body "..."
 ```
 
-`vet-curator.yml` runs on the PR and posts an identity-verification report. The
-maintainers in `MAINTAINERS.md` make the final call.
+`vet-curator.yml` runs on the PR and writes an identity-verification report to
+the summary of its run: open the `Vet Curator` check of the pull request. On a
+first contribution the check starts once a maintainer has approved the run. A
+pull request from a fork, the usual case, gets no comment from the check; the
+report is only in that summary. The maintainers in `MAINTAINERS.md` make the
+final call.
 
 ## Pre-flight checklist
 
