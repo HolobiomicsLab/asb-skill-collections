@@ -30,12 +30,15 @@ check (`governance/COI_POLICY.md`).
 1. **Expert review of a skill.** Read a skill and its source paper; accept it, edit it or
    reject it, with a one-line reason. Copy `templates/attestation.yaml.template` to
    `<domain checkout>/collections/<slug>/v<N>/reviews/<paper-doi-slug>.yaml`, put the verdict and its reason in
-   `summary`, and open a pull request (`.github/CONTRIBUTING.md`, "How to contribute a
-   review"). To ask for a paper to be reviewed without reviewing it yourself, open an issue
-   from the request-paper-review template (`.github/ISSUE_TEMPLATE/request-paper-review.md`).
+   `summary`, and open a pull request on the domain repository; or paste the attestation
+   in a review request issue on this repository, where a maintainer commits it
+   (`.github/CONTRIBUTING.md`, "How to contribute a review"). To ask for a paper to be
+   reviewed without reviewing it yourself, open an issue from the request-paper-review
+   template (`.github/ISSUE_TEMPLATE/request-paper-review.md`).
 2. **Correction.** A wrong default, a missing step, an outdated tool, a better procedure:
-   an improvement report (`scripts/make_improvement_report.py`, anonymised) followed by a
-   pull request.
+   an improvement report (`scripts/make_improvement_report.py`, anonymised), filed as a
+   skill-feedback issue on this repository or followed by a pull request on the domain
+   repository.
 3. **Adapter or tool record.** A domain adapter, a licence clarification obtained from a
    tool's maintainers, or a tool record with the fields the collection lacks.
 
@@ -76,8 +79,10 @@ author; it grows only through the steps above. Opting out at any time:
    repository `asb-skills-<domain>` and in the Zenodo record of the release.
    Install instructions are in the [README](../README.md#install).
 2. Use the skills on a real question; note what is wrong or missing.
-3. Review or correct (above), one pull request per skill or per fix.
-4. Register your ORCID in `contributors.jsonld` with the pull request.
+3. To review, and to be credited, become a verified contributor: the candidacy pull
+   request of `.github/CONTRIBUTING.md`, step 0. A maintainer then adds you to
+   `contributors.jsonld`.
+4. Review or correct (above), one issue or one pull request per skill or per fix.
 
 ## Timeline
 

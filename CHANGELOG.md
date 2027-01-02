@@ -190,6 +190,11 @@ This repository records two release surfaces, each noted per release:
   byte-identical.
 
 ### Changed
+- One rule for how a contribution comes in, stated the same way in `.github/CONTRIBUTING.md`, `docs/CURATION_CALL.md`
+  and the README: an issue on this repository, carried by a maintainer into the domain repository, or a pull request
+  on the domain repository, at the contributor's choice. The three documents gave different routes for a review
+  attestation and for a correction. The reviewer candidacy stays a pull request on this repository, and the call no
+  longer tells a contributor to register in `contributors.jsonld` themselves.
 - The candidacy notices say where the identity report is read. `candidates/_template/README.md`,
   `.github/CONTRIBUTING.md`, `.github/PULL_REQUEST_TEMPLATE.md` and `.github/workflows/README.md` said that the check
   posts its report on the pull request. The report is in the summary of the `Vet Curator` run; a pull request from a

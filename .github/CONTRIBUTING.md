@@ -22,8 +22,11 @@ Agents draft these reports with the router of a collection, `asbb report` or
 explicit yes. Nothing is sent otherwise.
 
 Released collections live in domain repositories `asb-skills-<domain>`
-(registry: `collections.yaml`). Every contribution goes through an issue on this
-public repository, and a maintainer carries it into the domain repository. This
+(registry: `collections.yaml`). A contribution comes by one of two routes, at
+your choice: an issue on this public repository, which a maintainer carries into
+the domain repository, or a pull request on the domain repository with the
+change itself. Both get the same review and the same credit. The reviewer
+candidacy (step 0 below) is always a pull request on this repository. This
 repository holds the tooling, governance and registry. Every `collections/…` and
 `staged-collections/…` path below is a path in the domain checkout.
 
@@ -37,14 +40,16 @@ repository holds the tooling, governance and registry. Every `collections/…` a
    paste your review attestation in it, written from
    `templates/attestation.yaml.template`. A maintainer commits it to
    `<domain checkout>/collections/<slug>/v<N>/reviews/<paper-doi-slug>.yaml` in
-   the domain repository.
+   the domain repository. Or open a pull request on the domain repository that
+   adds the attestation at that path yourself.
 
 3. **Checks:** a maintainer runs the COI check (`scripts/check_coi.py`) and the
    domain repository's content gates (`domain-gates.yml`, called from its
    `gates.yml`). If `is_coauthor: true`, you must also add a `co_reviewer` block
    (see `governance/COI_POLICY.md`).
 
-4. **A maintainer records** your attestation. You cannot record your own.
+4. **A maintainer records** your attestation, by committing it or by merging
+   your pull request. You cannot record your own.
 
 5. **Tier update:** a maintainer runs `scripts/tier_update.py` after the merge.
 
