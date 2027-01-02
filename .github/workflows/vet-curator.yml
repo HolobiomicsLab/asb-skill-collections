@@ -52,33 +52,59 @@ jobs:
         if: steps.changed.outputs.count != '0'
         id: vet
         run: |
-          set -euo pipefail
+          set -uo pipefail
           mkdir -p /tmp/vet-reports
-          all_reports=""
+          combined=/tmp/vet-reports/combined.md
+          : > "$combined"
+          status=0
+          # The report is kept in a file. The file name and the report text come
+          # from the pull request, so they are never expanded into a script.
           while IFS= read -r cand_file; do
             [ -z "$cand_file" ] && continue
-            out="/tmp/vet-reports/$(basename "$cand_file" .yaml).md"
-            python scripts/vet_curator.py "$cand_file" --output "$out"
-            all_reports="${all_reports}\n\n---\n\n#### \`${cand_file}\`\n\n$(cat "$out")"
+            stem="$(basename "$cand_file")"
+            out="/tmp/vet-reports/${stem%.*}.report.md"
+            python scripts/vet_curator.py "$cand_file" --output "$out" || status=1
+            {
+              printf '\n\n---\n\n#### `%s`\n\n' "$cand_file"
+              if [ -s "$out" ]; then
+                cat "$out"
+              else
+                echo "_No report was produced for this file. See the job log._"
+              fi
+            } >> "$combined"
           done < /tmp/changed_candidates.txt
-          {
-            echo "report<<EOF"
-            echo -e "$all_reports"
-            echo "EOF"
-          } >> "$GITHUB_OUTPUT"
+          cat "$combined" >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
 
       - name: Post PR comment with vetting report
         if: always() && steps.changed.outputs.count != '0'
         uses: actions/github-script@v9
         with:
           script: |
-            const report = `${{ steps.vet.outputs.report }}`;
-            github.rest.issues.createComment({
-              issue_number: context.issue.number,
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              body: `### Curator vetting report\n\n` +
-                    `_Auto-check via OpenAlex + ORCID public profile. Final approval rests with maintainers (see \`MAINTAINERS.md\`)._\n` +
-                    report +
-                    `\n\nDriver: \`scripts/vet_curator.py\` · Spec §9.2 / §9.6`
-            });
+            const fs = require('fs');
+            const combined = '/tmp/vet-reports/combined.md';
+            const report = fs.existsSync(combined) && fs.statSync(combined).size > 0
+              ? fs.readFileSync(combined, 'utf8')
+              : '\n\n_No report was produced. See the job log._';
+            const body = '### Curator vetting report\n\n' +
+              '_Auto-check via OpenAlex + ORCID public profile. Final approval rests with maintainers (see `MAINTAINERS.md`)._\n' +
+              report +
+              '\n\nDriver: `scripts/vet_curator.py` · Spec §9.2 / §9.6';
+            try {
+              await github.rest.issues.createComment({
+                issue_number: context.issue.number,
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                body,
+              });
+            } catch (error) {
+              // A pull request from a fork runs with a read-only token, so the
+              // comment is refused. The report stays in the job summary.
+              if (error.status !== 403) {
+                throw error;
+              }
+              core.warning(
+                'The report could not be posted as a comment (read-only token, ' +
+                'as for a pull request from a fork). It is in the job summary.'
+              );
+            }
