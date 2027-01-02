@@ -69,6 +69,10 @@ repository holds the tooling, governance and registry. Every `collections/…` a
    - L1: GitHub URL found in ORCID public record
    - L2: ORCID matches author on each `proof_publications` DOI (via OpenAlex)
 
+   On a first contribution the run waits for a maintainer's approval. Its report
+   is in the summary of the `Vet Curator` run; a pull request from a fork gets no
+   comment from the check.
+
 4. **A maintainer merges** your candidacy PR, adding you to `contributors.jsonld`.
 
 ## How to propose a new collection
