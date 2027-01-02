@@ -35,6 +35,7 @@ This repository records two release surfaces, each noted per release:
 
 ### Added
 
+- A seventh report kind, `conflict`: the paper and its code disagree, or two skills from the same paper contradict each other. It is a kind of route 1 and is handled by `asbb report skill`, `scripts/skill_feedback.py`, the issue template, the site's contribute page and the two pages on reporting a record.
 - The first entry of `contributors.jsonld`: a verified reviewer for proteomics and transcriptomics, after the candidacy of pull request 185. The identity check passed on two layers (GitHub account on the ORCID record, ORCID author of the two publications given as proof). The entry starts at the reviewer tier with no review counted.
 - `docs/report-a-record.md`, the short path for a person or an agent who read a record through the remote service and wants to report a problem, with one report followed through; `docs/what-changes-a-record.md`, how each kind of report is read and which observations the project does not use.
 - `docs/remote-service.md`: version 0.4.0 of the remote service, online since 2027-01-01 with the same snapshot: what an empty search now says, readability in each search result, the `cite` and `report` fields of a record, the argument errors, the `2025-06-18` revision and the text returned to a browser.

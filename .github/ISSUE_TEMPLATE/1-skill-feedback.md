@@ -23,12 +23,13 @@ issue are worth more to a maintainer, and to you, than ten separate issues.
 
 **Route:** this skill is wrong or could be better
 
-**Kind:** <!-- defect | drift | enhancement | efficiency -->
+**Kind:** <!-- defect | drift | enhancement | efficiency | conflict -->
 
 - `defect`: an existing skill is wrong, stale, or does not work as written
 - `drift`: the underlying tool changed and the skill no longer matches it
 - `enhancement`: the skill works but could be better: a missing step, a better default, a clearer text
 - `efficiency`: the skill works but costs far more than it needs to
+- `conflict`: the paper and its code disagree, or two skills from the same paper contradict each other
 
 **Target:** <!-- the skill slug, as the search printed it -->
 

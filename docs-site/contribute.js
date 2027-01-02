@@ -8,7 +8,7 @@ const DRAFT_KEY = "asb-contribute-draft";
 // One vocabulary with scripts/skill_feedback.py and the issue templates
 // (tests/test_contribution_routes.py holds them equal). A technical fault of the
 // framework is not a kind: it is route 4, the technical-fault template.
-const KINDS = ["defect", "drift", "enhancement", "efficiency", "gap", "composition"];
+const KINDS = ["defect", "drift", "enhancement", "efficiency", "conflict", "gap", "composition"];
 const PROPOSE_KINDS = ["gap", "composition"];
 const LEGACY_KINDS = { correction: "defect", bug: "defect", "tool-update": "drift", "new-skill": "gap", other: "enhancement" };
 const BASE_LABELS = ["usage-feedback", "needs-triage"];

@@ -60,7 +60,7 @@ def _js_array(text: str, name: str) -> list[str]:
 # One vocabulary                                                               #
 # --------------------------------------------------------------------------- #
 def test_kinds_cover_both_earlier_lists_and_faults_are_a_route():
-    assert set(sf.KINDS) == {"defect", "drift", "enhancement", "efficiency", "gap", "composition"}
+    assert set(sf.KINDS) == {"defect", "drift", "enhancement", "efficiency", "conflict", "gap", "composition"}
     for old in ("correction", "enhancement", "new-skill", "bug", "tool-update", "other"):
         assert sf.normalise_kind(old) in sf.KINDS
     assert set(sf.ROUTE_KINDS["skill"]) | set(sf.ROUTE_KINDS["missing"]) == set(sf.KINDS)
@@ -75,6 +75,13 @@ def test_labels_are_canonical():
     assert sf.route_labels("paper", drafted=False) == ["propose", "paper-intake", "needs-triage"]
     for route in sf.ROUTES:
         assert set(sf.route_labels(route)) <= REPOSITORY_LABELS
+
+
+def test_conflict_is_a_route_one_kind_with_the_route_one_labels():
+    assert "conflict" in sf.ROUTE_KINDS["skill"]
+    assert "conflict" not in sf.PROPOSE_KINDS
+    assert sf.labels_for("conflict") == sf.labels_for("efficiency")
+    assert sf.labels_for("conflict", drafted=True) == sf.labels_for("efficiency", drafted=True)
 
 
 def test_improvement_report_uses_the_same_kinds_and_labels():

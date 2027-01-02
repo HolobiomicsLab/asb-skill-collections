@@ -317,13 +317,14 @@ KINDS: dict[str, str] = {
     "drift": "the underlying tool changed and the skill no longer matches it",
     "enhancement": "the skill works but could be better: a missing step, a better default, a clearer text",
     "efficiency": "the skill works but costs far more than it needs to",
+    "conflict": "the paper and its code disagree, or two skills from the same paper contradict each other",
     "gap": "no skill covers the task; a new one is warranted",
     "composition": "the leaves exist but nothing composes them; a workflow is warranted",
 }
 
 # The kinds of each skill route. `gap` and `composition` ask for new work.
 ROUTE_KINDS: dict[str, tuple[str, ...]] = {
-    "skill": ("defect", "drift", "enhancement", "efficiency"),
+    "skill": ("defect", "drift", "enhancement", "efficiency", "conflict"),
     "missing": ("gap", "composition"),
 }
 PROPOSE_KINDS = frozenset(ROUTE_KINDS["missing"])
